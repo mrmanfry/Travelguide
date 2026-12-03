@@ -144,3 +144,24 @@ def test_stampa_preventivo_ordine_file_e_webhook(motore, libro, monkeypatch):
     assert c.get(f"/jobs/{JOB}/stampa").json()["ordine"]["stato"] == "IN_PRODUCTION"
     r = c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_1", "indirizzo": INDIRIZZO, "livello": "MAIL"}, headers=PORTA).json()
     assert r["gia_ordinato"] is True and len(spawn) == 1
+
+
+def test_tetto_e_sforzo_valgono_solo_per_il_loro_run(monkeypatch):
+    # Un container caldo serve più run di fila: la prova a 2 $ non deve
+    # lasciare il tetto al libro pagato che parte dopo.
+    import os
+
+    import modal_app as m
+
+    monkeypatch.setattr(m, "_VALORI_DEL_SECRET", {})
+    monkeypatch.setenv("GUIDE_EFFORT_GENERAZIONE", "medium")  # come nel secret
+    monkeypatch.delenv("GUIDE_MAX_COSTO_USD", raising=False)
+
+    m._per_questo_run("GUIDE_MAX_COSTO_USD", "2.0")  # la prova
+    m._per_questo_run("GUIDE_EFFORT_GENERAZIONE", "high")
+    assert os.environ["GUIDE_MAX_COSTO_USD"] == "2.0" and os.environ["GUIDE_EFFORT_GENERAZIONE"] == "high"
+
+    m._per_questo_run("GUIDE_MAX_COSTO_USD", None)  # il run dopo, senza richieste
+    m._per_questo_run("GUIDE_EFFORT_GENERAZIONE", None)
+    assert "GUIDE_MAX_COSTO_USD" not in os.environ
+    assert os.environ["GUIDE_EFFORT_GENERAZIONE"] == "medium"

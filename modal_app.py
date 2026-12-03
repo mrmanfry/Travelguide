@@ -281,6 +281,23 @@ def _prepara_ambiente() -> None:
     os.environ["GUIDE_OUTPUT_ROOT"] = OUTPUT_ROOT
 
 
+# Il valore che ogni variabile aveva dal secret, letto la prima volta che un run
+# la tocca in questo container — cioè prima di qualunque modifica.
+_VALORI_DEL_SECRET: dict[str, str | None] = {}
+
+
+def _per_questo_run(nome: str, valore: str | None) -> None:
+    """Imposta `nome` per il run che sta partendo; senza valore torna quello del secret."""
+    import os
+
+    base = _VALORI_DEL_SECRET.setdefault(nome, os.environ.get(nome))
+    nuovo = valore if valore is not None else base
+    if nuovo is None:
+        os.environ.pop(nome, None)
+    else:
+        os.environ[nome] = nuovo
+
+
 @app.function(
     image=engine_image,
     volumes={"/data": output_volume},
@@ -320,14 +337,14 @@ def genera_guida(
     chiave = os.environ.get("GUIDE_ENGINE_KEY") or os.environ.get("ANTHROPIC_API_KEY")
     if chiave:
         os.environ["GUIDE_ENGINE_KEY"] = chiave
-    if tetto_usd is not None:
-        os.environ["GUIDE_MAX_COSTO_USD"] = str(tetto_usd)
-    # Sforzo del singolo run: serve a confrontare due configurazioni sullo
-    # stesso brief senza ridiployare e senza toccare il secret — cioè senza il
-    # rischio di credere di star provando 'medium' mentre un container caldo
-    # sta ancora girando a 'high'. Il motore lo rilegge a ogni chiamata.
-    if effort:
-        os.environ["GUIDE_EFFORT_GENERAZIONE"] = str(effort)
+    # Tetto e sforzo del singolo run: servono a una prova a basso costo o a
+    # confrontare due configurazioni senza ridiployare. Valgono SOLO per questo
+    # run. Un container caldo serve più run di fila, e prima un valore scritto
+    # qui restava per i run dopo: un libro pagato, partito nello stesso
+    # container dopo una prova a 2 $, si sarebbe fermato a 2 $. Ogni run quindi
+    # riparte dal valore del secret, e la prova lo cambia solo per sé.
+    _per_questo_run("GUIDE_MAX_COSTO_USD", None if tetto_usd is None else str(tetto_usd))
+    _per_questo_run("GUIDE_EFFORT_GENERAZIONE", str(effort) if effort else None)
 
     from schema.brief import Brief
     from src.guide_runner import orchestrazione
