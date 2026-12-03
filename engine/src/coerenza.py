@@ -82,6 +82,12 @@ NON segnalare, per nessun motivo:
   dall'altra. Non hai ricerca e non devi supplire con quello che credi di
   sapere: sbaglieresti, e con sicurezza.
 - Gusti insoliti, budget bassi, campi vuoti, ambizioni faticose ma possibili.
+- Le differenze che non cambiano una riga del libro: il tipo di camera (King o
+  Premium King), la classe del volo, il numero del treno, i servizi
+  dell'albergo, i prezzi, i codici. Il libro racconta dove dormono, in che
+  città e in che quartiere, quando e per quante notti, come si spostano: chiedi
+  solo di questo. Prima di scrivere un avviso domandati: «se il viaggiatore
+  risponde, cambia qualcosa in quello che scriviamo?». Se no, non è un avviso.
 
 Segnali solo ciò che si contraddice DENTRO la scheda: due campi che non possono
 essere veri insieme, o un conto che non torna facendo l'aritmetica sui numeri

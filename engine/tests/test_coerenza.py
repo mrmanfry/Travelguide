@@ -35,6 +35,8 @@ def test_le_regole_che_contano_sono_nel_prompt():
     assert "Un problema, una domanda" in s and "proposta" in s
     assert "I voli notturni di andata e di" in s  # le date vanno dall'arrivo alla ripartenza
     assert "«campo», «testo», «oro»" in s  # i nomi del sistema non arrivano al cliente
+    # Nel test del Giappone ha chiesto «Premium King o King?»: al libro non serve.
+    assert "cambia qualcosa in quello che scriviamo?" in s
 
 
 def test_se_fallisce_non_ferma_niente(monkeypatch):
