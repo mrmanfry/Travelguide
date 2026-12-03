@@ -914,7 +914,13 @@ def web():
     def coerenza(payload: dict, request: Request):
         """Controlla una scheda PRIMA di scrivere, e ritorna i punti che non tornano.
 
-        body: {"brief": {...}} → {"avvisi": [{campo, gravita, problema, domanda, proposta?}]}
+        body: {"brief": {...}, "gia_chiesto"?: [{"domanda", "risposta"}]}
+              → {"avvisi": [{campo, gravita, problema, domanda, proposta?}]}
+
+        `gia_chiesto` sono le domande del giro prima con le risposte del
+        viaggiatore. Va mandato ogni volta che il controllo si rilancia dopo
+        delle risposte: senza, il controllo non sa cosa ha già chiesto e trova
+        ogni volta un dettaglio nuovo. Con, torna al massimo una domanda.
 
         `proposta`, quando c'è, è la correzione che il programma caricato già
         dà («in Giappone dall'8 al 14 dicembre»): il sito la mostra con un
@@ -945,7 +951,10 @@ def web():
             brief = Brief.model_validate(dato)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Scheda non valida: {exc}")
-        esito = verifica_coerenza(brief)
+        gia_chiesto = payload.get("gia_chiesto")
+        esito = verifica_coerenza(
+            brief, gia_chiesto=gia_chiesto if isinstance(gia_chiesto, list) else None
+        )
         return {"avvisi": esito.get("avvisi") or []}
 
     @api.post("/generate")

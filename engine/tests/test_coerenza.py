@@ -35,8 +35,24 @@ def test_le_regole_che_contano_sono_nel_prompt():
     assert "Un problema, una domanda" in s and "proposta" in s
     assert "I voli notturni di andata e di" in s  # le date vanno dall'arrivo alla ripartenza
     assert "«campo», «testo», «oro»" in s  # i nomi del sistema non arrivano al cliente
-    # Nel test del Giappone ha chiesto «Premium King o King?»: al libro non serve.
-    assert "cambia qualcosa in quello che scriviamo?" in s
+    # Nel test del Giappone ha chiesto «Premium King o King?» e «taxi alle 04:30
+    # o alle 05:05?»: al libro non serve, e sveglia e taxi non si contraddicono.
+    assert "cambia qualcosa in quello che" in s
+    assert "SOLO della struttura del viaggio" in s and "alle 05:05 sono la stessa mattina" in s
+
+
+def test_secondo_giro_al_massimo_una_domanda(monkeypatch):
+    avvisi = [{"campo": "date", "gravita": "attenzione", "problema": f"p{i}", "domanda": f"d{i}"}
+              for i in range(3)]
+    client = _Client(json.dumps({"avvisi": avvisi}))
+    monkeypatch.setattr(coerenza, "make_client", lambda: client)
+    fatte = [{"domanda": "Dall'8 al 14 dicembre?", "risposta": "Sì"},
+             {"domanda": "x" * 5000, "risposta": None}, "non un oggetto", {"risposta": "senza domanda"}]
+    esito = coerenza.verifica_coerenza(Brief.model_validate(brief_dict()), gia_chiesto=fatte)
+    assert len(esito["avvisi"]) == 1  # il giro non ricomincia da capo
+    testo = client.chiamate[0]["messages"][0]["content"]
+    assert "DOMANDE GIÀ FATTE" in testo and "Dall'8 al 14 dicembre?" in testo
+    assert "x" * 401 not in testo and "(nessuna risposta)" in testo and "senza domanda" not in testo
 
 
 def test_se_fallisce_non_ferma_niente(monkeypatch):

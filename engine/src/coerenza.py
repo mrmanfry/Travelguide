@@ -82,12 +82,19 @@ NON segnalare, per nessun motivo:
   dall'altra. Non hai ricerca e non devi supplire con quello che credi di
   sapere: sbaglieresti, e con sicurezza.
 - Gusti insoliti, budget bassi, campi vuoti, ambizioni faticose ma possibili.
-- Le differenze che non cambiano una riga del libro: il tipo di camera (King o
-  Premium King), la classe del volo, il numero del treno, i servizi
-  dell'albergo, i prezzi, i codici. Il libro racconta dove dormono, in che
-  città e in che quartiere, quando e per quante notti, come si spostano: chiedi
-  solo di questo. Prima di scrivere un avviso domandati: «se il viaggiatore
-  risponde, cambia qualcosa in quello che scriviamo?». Se no, non è un avviso.
+
+Di cosa si può chiedere: SOLO della struttura del viaggio. Le date e gli orari
+di arrivo e di ripartenza dalla destinazione; le tappe, il loro ordine e le notti
+in ciascuna; la città o il quartiere in cui si dorme; luoghi che non appartengono
+alla destinazione; chi viaggia (quanti, che età); il mezzo con cui ci si sposta.
+Nient'altro. Su un dettaglio fuori da questa lista — la camera (King o Premium
+King), l'ora di una singola visita o di un taxi, il numero di un treno, un
+ristorante, un prezzo — se le note e il programma dicono cose diverse, vale il
+programma e non si chiede: il motore li legge entrambi. Due orari diversi nella
+stessa mattina non si contraddicono nemmeno: la sveglia alle 04:30 e il taxi
+alle 05:05 sono la stessa mattina, in ordine. Prima di scrivere un avviso
+domandati: «se il viaggiatore risponde, cambia qualcosa in quello che
+scriviamo?». Se no, non è un avviso.
 
 Segnali solo ciò che si contraddice DENTRO la scheda: due campi che non possono
 essere veri insieme, o un conto che non torna facendo l'aritmetica sui numeri
@@ -106,6 +113,14 @@ confermare. Si chiede davvero solo quando nessun documento lo dice: per esempio
 una nota scritta a mano che contraddice tutto il resto («ripartiamo il 24»
 mentre programma e date dicono il 14) è quasi sempre un refuso, e la domanda è
 una sola: «Nelle note avete scritto il 24: intendevate il 14?».
+
+Se ricevi anche le DOMANDE GIÀ FATTE, con le risposte dei viaggiatori, questo è
+il secondo giro. Non rifare quelle domande, nemmeno con altre parole. Ogni
+argomento a cui hanno risposto è chiuso, anche se la scheda non è ancora del
+tutto allineata: la risposta la legge anche il motore. Un nuovo avviso si scrive
+solo se resta un problema di struttura che renderebbe il libro sbagliato e che
+nessuno ha ancora chiesto. Quasi sempre, al secondo giro, la risposta giusta è
+{"avvisi": []}.
 
 Rispondi SOLO con un oggetto JSON, senza testo attorno:
 
@@ -146,13 +161,45 @@ def _estrai(testo: str) -> dict | None:
     return dato if isinstance(dato, dict) else None
 
 
-def verifica_coerenza(brief: Brief) -> dict:
+def _domande_fatte(gia_chiesto) -> list[dict]:
+    """Le domande del giro prima, con le risposte: solo testo, tagliato corto.
+
+    Arrivano dal sito e le ha scritte il viaggiatore: si tengono solo le due
+    chiavi che servono, con un tetto di lunghezza, così non diventano un canale
+    per riscrivere le istruzioni.
+    """
+    fatte = []
+    for voce in (gia_chiesto or [])[:10]:
+        if not isinstance(voce, dict):
+            continue
+        domanda = str(voce.get("domanda") or "").strip()[:400]
+        risposta = str(voce.get("risposta") or "").strip()[:600]
+        if domanda:
+            fatte.append({"domanda": domanda, "risposta": risposta or "(nessuna risposta)"})
+    return fatte
+
+
+def verifica_coerenza(brief: Brief, gia_chiesto: list | None = None) -> dict:
     """Controlla il brief e ritorna {"avvisi": [...], "costo_usd": float}.
+
+    `gia_chiesto` sono le domande del giro precedente con le risposte. Senza,
+    il sito rilanciava il controllo dopo ogni risposta e il controllo, che non
+    ricordava niente, trovava ogni volta un dettaglio nuovo da chiedere: un
+    giro senza fine. Con le domande già fatte il secondo giro ne aggiunge al
+    massimo una, e solo se il libro uscirebbe sbagliato.
 
     Non solleva mai: se il controllo fallisce (modello irraggiungibile, risposta
     non parsabile) si ritorna una lista vuota. Una guardia che rompe la
     generazione sarebbe peggio del problema che previene.
     """
+    fatte = _domande_fatte(gia_chiesto)
+    contenuto = "# SCHEDA DEL VIAGGIO\n\n" + stable_json(brief.model_dump(mode="json"))
+    if fatte:
+        contenuto += (
+            "\n\n# DOMANDE GIÀ FATTE, CON LE RISPOSTE DEI VIAGGIATORI\n\n"
+            + json.dumps(fatte, ensure_ascii=False, indent=2)
+        )
+    contenuto += "\n\nCosa non torna? Solo l'oggetto JSON."
     try:
         client = make_client()
         response = client.messages.create(
@@ -160,16 +207,7 @@ def verifica_coerenza(brief: Brief) -> dict:
             output_config={"effort": config.EFFORT_COERENZA},
             max_tokens=config.MAX_TOKENS_COERENZA,
             system=[{"type": "text", "text": _SYSTEM}],
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        "# SCHEDA DEL VIAGGIO\n\n"
-                        + stable_json(brief.model_dump(mode="json"))
-                        + "\n\nCosa non torna? Solo l'oggetto JSON."
-                    ),
-                }
-            ],
+            messages=[{"role": "user", "content": contenuto}],
         )
     except Exception as exc:  # la guardia non deve mai fermare la guida
         print(f"Controllo di coerenza non eseguito: {exc}")
@@ -177,7 +215,8 @@ def verifica_coerenza(brief: Brief) -> dict:
 
     testo = "".join(b.text for b in response.content if b.type == "text")
     dato = _estrai(testo) or {}
-    avvisi = [a for a in (dato.get("avvisi") or []) if isinstance(a, dict)][:3]
+    tetto = 1 if fatte else 3
+    avvisi = [a for a in (dato.get("avvisi") or []) if isinstance(a, dict)][:tetto]
     costo = costo_chiamata(config.MODEL_COERENZA, response.usage.model_dump()).get(
         "costo_usd"
     )
