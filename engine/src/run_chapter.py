@@ -99,6 +99,24 @@ def build_second_pass_user(
     return "\n".join(parti)
 
 
+def intestazione_tipo(assignment: ChapterAssignment) -> str:
+    """Dice al critico che capitolo sta leggendo.
+
+    Senza, il critico non sapeva se il capitolo fosse una tappa: nel libro del
+    Giappone ha bocciato il capitolo di contesto e quello di collegamento per
+    la mancanza dei blocchi DA FARE e GLI IMMOBILI, che lì sono vietati.
+    """
+    if assignment.tipo == "tappa":
+        regola = "I blocchi DA FARE e GLI IMMOBILI sono obbligatori."
+    else:
+        regola = (
+            "I blocchi DA FARE e GLI IMMOBILI esistono SOLO nei capitoli di tipo "
+            f"`tappa`: in un capitolo di tipo `{assignment.tipo}` la loro assenza è "
+            "corretta e non va segnalata."
+        )
+    return f"TIPO DEL CAPITOLO: `{assignment.tipo}`. {regola}\n\n---\n\n"
+
+
 def run_critic(
     brief: Brief,
     assignment: ChapterAssignment,
@@ -128,7 +146,7 @@ def run_critic(
     else:
         system = build_system_blocks(brief, system_file="critic_system.md")
         max_searches = config.MAX_SEARCHES_CRITIC
-        user_content = capitolo
+        user_content = intestazione_tipo(assignment) + capitolo
 
     tools = [
         {

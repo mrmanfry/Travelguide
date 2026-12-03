@@ -163,7 +163,7 @@ EFFORT_LEGGERO = "low"   # intervista (Sonnet)
 # ragionamento resta fuori dal testo e la spesa si governa con lo sforzo.
 THINKING_ADATTIVO = {"type": "adaptive"}
 
-MAX_TOKENS_CHAPTER = 16000
+MAX_TOKENS_CHAPTER = 64000  # in streaming (chapter_runner.run_one_generation)
 # Tetti generosi per i ruoli di verifica: su Sonnet 5 il thinking adattivo è
 # attivo di default e consuma il budget di output prima della risposta. Con
 # tetti bassi (es. 4000) il verdetto veniva troncato e perso.

@@ -33,12 +33,17 @@ from anthropic.resources.beta.messages import Messages as MessagesBeta  # noqa: 
 from anthropic.resources.messages import Messages  # noqa: E402
 
 _FIRMA = inspect.signature(Messages.create)
+_FIRMA_STREAM = inspect.signature(Messages.stream)
 _FIRMA_STREAM_BETA = inspect.signature(MessagesBeta.stream)
 
 
 def controlla_messages(kw: dict) -> None:
     """TypeError, come l'SDK vero, su un parametro di messages.create che non esiste."""
     _FIRMA.bind(None, **kw)
+
+
+def controlla_stream(kw: dict) -> None:
+    _FIRMA_STREAM.bind(None, **kw)
 
 
 def controlla_stream_beta(kw: dict) -> None:

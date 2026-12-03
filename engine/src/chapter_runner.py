@@ -179,6 +179,38 @@ def truncate_after_meta(testo: str) -> str:
     return testo[: m.end()]
 
 
+_VOCE_RE = re.compile(r"^([-*•]|\d+\.)\s")
+
+
+def togli_coda_troncata(testo: str) -> str:
+    """Toglie la coda lasciata a metà da una risposta troncata.
+
+    In un capitolo ogni paragrafo e ogni voce di elenco stanno su una riga sola:
+    la riga interrotta si toglie intera, così il libro finisce su una frase
+    compiuta invece che su «Il santuario (jinja) è sh». Si toglie anche un META
+    rimasto aperto, e un box rimasto con il solo titolo: in stampa un box
+    vuoto è peggio di nessun box.
+    """
+    aperto = testo.find("<!--META")
+    if aperto >= 0 and "META-->" not in testo[aperto:]:
+        testo = testo[:aperto]
+    righe = testo.rstrip().split("\n")
+    if righe:
+        righe.pop()
+    while righe and righe[-1].strip() in ("", ">"):
+        righe.pop()
+    inizio = len(righe)
+    while inizio > 0 and righe[inizio - 1].lstrip().startswith(">"):
+        inizio -= 1
+    contenuto = [r.lstrip()[1:].strip() for r in righe[inizio:]]
+    contenuto = [r for r in contenuto if r]
+    if contenuto and all(r.startswith("*") and not _VOCE_RE.match(r) for r in contenuto):
+        righe = righe[:inizio]
+    while righe and righe[-1].strip() in ("", ">"):
+        righe.pop()
+    return "\n".join(righe) + "\n"
+
+
 SEZIONE_NUDA_RE = re.compile(r"^##\s*[IVXLC]+[.)]?\s*$", re.MULTILINE)
 
 
@@ -539,7 +571,12 @@ def run_one_generation(
     messages = [user_message]
     usage_log = []
     while True:
-        response = client.messages.create(
+        # In streaming: è l'unico modo in cui l'SDK accetta un tetto d'uscita
+        # largo senza scadere a metà richiesta. Con 16.000 token il capitolo
+        # si troncava — ragionamento e ricerche consumano lo stesso tetto del
+        # testo — e il libro del Giappone è uscito con due capitoli tagliati a
+        # metà parola. Il tetto non costa: si paga solo ciò che viene scritto.
+        with client.messages.stream(
             model=model,
             max_tokens=max_tokens,
             system=system,
@@ -547,7 +584,8 @@ def run_one_generation(
             messages=messages,
             thinking=config.THINKING_ADATTIVO,
             output_config={"effort": effort},
-        )
+        ) as flusso:
+            response = flusso.get_final_message()
         usage_log.append(response.usage.model_dump())
         if response.stop_reason == "refusal":
             # I classificatori di sicurezza hanno declinato. Su una guida di
@@ -938,7 +976,27 @@ def generate_chapter(
             # — e il testo scritto in più è testo che il lettore riceve. Troppo
             # corto invece si riscrive: un capitolo smilzo è un difetto vero.
             corto = parole < lo
-            if not corto and c["meta_ok"] and c["forma_ok"]:
+            # Un capitolo troncato non si accetta MAI così com'è, anche se il
+            # META ricostruito lo fa sembrare intero: è finito in stampa «Il
+            # santuario (jinja) è sh». Si riscrive; all'ultimo tentativo si
+            # taglia la riga a metà (vedi sotto).
+            if troncato and tentativo < MAX_GEN_ATTEMPTS:
+                print(
+                    f"Capitolo {assignment.numero:02d}: risposta troncata a {parole} "
+                    "parole: si riscrive.",
+                    file=sys.stderr,
+                )
+            elif troncato:
+                testo = togli_coda_troncata(testo)
+                c = controlli_struttura(assignment, testo)
+                parole = c["parole"]
+                corto = parole < lo
+                warnings.append(
+                    f"Risposta troncata anche all'ultimo tentativo: tolta la riga "
+                    f"lasciata a metà, il capitolo finisce prima ({parole} parole)."
+                )
+            ultimo = tentativo == MAX_GEN_ATTEMPTS
+            if (not troncato or ultimo) and not corto and c["meta_ok"] and c["forma_ok"]:
                 valido = c["lunghezza_ok"]
                 break
             # Recupero del META, tentato ogni volta che manca — non più solo
@@ -957,7 +1015,7 @@ def generate_chapter(
                             f"{config.MODEL_META_SALVAGE}.",
                             file=sys.stderr,
                         )
-                    if not corto and c["forma_ok"] and c["meta_ok"]:
+                    if not corto and c["forma_ok"] and c["meta_ok"] and (not troncato or ultimo):
                         valido = c["lunghezza_ok"]
                         break
             # La nota sulla lunghezza solo se serve davvero: troppo corto, o
@@ -970,6 +1028,12 @@ def generate_chapter(
                     f"fuori dalla banda ammessa ({lo}-{hi}) per il budget di {budget}. "
                     f"Riscrivi il capitolo {verso}, puntando a circa {budget} parole, "
                     f"senza sacrificare i nomi concreti."
+                )
+            if troncato and c["meta_ok"]:
+                note_parti.append(
+                    "RISPOSTA TRONCATA: il tentativo precedente ha esaurito lo spazio "
+                    "e si è fermato a metà frase. Scrivi più asciutto e chiudi sempre "
+                    "col META."
                 )
             if not c["meta_ok"]:
                 note_parti.append(
