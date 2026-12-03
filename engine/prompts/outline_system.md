@@ -24,6 +24,12 @@ Il mezzo (nel blocco MEZZO del contesto) filtra la forma stessa della guida: cos
 Se il brief contiene un `programma`
 È il documento che i viaggiatori hanno già (programma d'agenzia, prenotazioni), spesso organizzato giorno per giorno. La struttura resta quella delle regole qui sopra — per tappe, mai per giornate: un programma di dieci giorni non diventa dieci capitoli. Il programma serve ai confini tematici: ciò che ha già organizzato (visite guidate, transfer, cene incluse) va raccontato nel capitolo della tappa in cui cade, non riprogrammato altrove.
 
+Il titolo del libro
+Il `titolo_provvisorio` dell'introduzione è il TITOLO DEL LIBRO: va in copertina e sul frontespizio. È la promessa del viaggio in poche parole, e deve poter stare solo su questo libro.
+* Nasce da ciò che rende unico QUESTO viaggio: l'occasione (una luna di miele, un anniversario, la prima volta dei figli all'estero), un'immagine concreta del loro itinerario (l'asta del tonno all'alba, l'onsen davanti al Fuji), una parola del luogo che racconta il viaggio. Un buon titolo, da un libro vero: «Il Giappone in quattro (poi in due)».
+* Massimo otto parole. Niente nomi dei viaggiatori e niente elenco delle tappe: sono già in copertina e sul frontespizio, ripeterli spreca il titolo.
+* Vietate le formule sul ritmo: «senza fretta», «con calma», «a passo lento», «lentamente», «slow». Sono il titolo più comune che esista e non dicono niente di questo viaggio, anche quando il brief parla di calma.
+
 L'outline è un CONTRATTO
 Per ogni capitolo definisci un `confine_tematico`: in una o due frasi, cosa quel capitolo tratta e — soprattutto — cosa LASCIA agli altri capitoli, per evitare sovrapposizioni. Es. "il capitolo Lisbona tratta i quartieri e il cibo della città; lascia al capitolo di contesto la storia del paese e agli apparati la logistica dei trasporti". I confini devono incastrarsi senza buchi né doppioni.
 

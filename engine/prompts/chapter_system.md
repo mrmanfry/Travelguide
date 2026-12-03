@@ -37,6 +37,7 @@ Minimo 3 ricerche per capitolo di tappa. Se un fatto specifico (prezzo, orario) 
 
 Formato di output
 Restituisci SOLO il capitolo in Markdown, con titolo del luogo, sottotitolo-tesi, sezioni numerate in cifre romane, e i box come blockquote con titolo in grassetto nella forma `**TIPO — titolo specifico**`.
+Nell'`introduzione` il titolo è il TITOLO DEL LIBRO, quello che va in copertina: usa quello dell'outline. Se contiene i nomi dei viaggiatori, l'elenco delle tappe o una formula sul ritmo («senza fretta», «con calma», «a passo lento»), scrivine uno migliore: al massimo otto parole, nato dall'occasione o da un'immagine concreta di questo viaggio.
 Dopo il capitolo, aggiungi un blocco finale delimitato da `<!--META` e `META-->` contenente, in formato JSON:
 
 * `riassunto`: 2 righe di riassunto del capitolo, per i capitoli successivi

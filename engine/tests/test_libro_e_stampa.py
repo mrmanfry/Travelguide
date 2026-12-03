@@ -116,3 +116,15 @@ def test_ordine_senza_email_valida(con_copertina, libro, monkeypatch):
     with pytest.raises(ValueError):
         o.ordina(con_copertina, libro, {"ordine_id": "x", "indirizzo": INDIRIZZO, "livello": "MAIL",
                                          "email_contatto": "non-una-email"}, lambda n: "u")
+
+
+def test_il_titolo_del_libro_ha_le_sue_regole():
+    # Il titolo del libro è quello dell'introduzione. Senza regole il modello
+    # tornava sempre a «senza fretta» (Monaco, poi la luna di miele in Giappone).
+    from tests.conftest import ENGINE
+
+    outline = (ENGINE / "prompts" / "outline_system.md").read_text(encoding="utf-8")
+    capitolo = (ENGINE / "prompts" / "chapter_system.md").read_text(encoding="utf-8")
+    assert "TITOLO DEL LIBRO" in outline and "«senza fretta»" in outline
+    assert "Niente nomi dei viaggiatori" in outline
+    assert "TITOLO DEL LIBRO" in capitolo and "«senza fretta»" in capitolo
