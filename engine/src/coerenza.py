@@ -6,8 +6,11 @@ tredici capitoli coerenti con una premessa sbagliata — e il libro è da
 buttare. È successo davvero (il precaricamento del form ha lasciato dentro
 i residui di un viaggio in Grecia).
 
-Questa è la guardia: una sola chiamata al modello più economico, senza
-ricerca, prima dell'outline. Non corregge e non blocca — non decide al posto
+Questa è la guardia: una sola chiamata, senza ricerca, prima dell'outline. Era
+su Haiku; con un programma di nove pagine faceva quattro domande sulla stessa
+data e citava i campi del sistema al cliente («la nota libera dell'oro»). Ora
+è Sonnet a sforzo basso: qualche centesimo, ed è la prima cosa che il cliente
+legge di noi. Non corregge e non blocca — non decide al posto
 di nessuno. Scrive `coerenza.json` accanto agli altri artefatti, così il
 sito può mostrare gli avvisi sulla pagina dell'assaggio, dove l'utente sta
 già decidendo se pagare: è quello il momento giusto per dire "abbiamo
@@ -48,6 +51,14 @@ Cerchi esattamente questo:
   il caricamento e un programma rimasto indietro, o il contrario. Il programma
   è un documento, non un'opinione: se dice un'altra cosa, va chiesto.
 
+Come si leggono le date del viaggio: vanno dal giorno in cui si ARRIVA a
+destinazione al giorno in cui si RIPARTE da lì. I voli notturni di andata e di
+ritorno non sono notti a destinazione. Se il programma dice «partenza da Parigi
+il 7 alle 22:20, arrivo a Tokyo l'8 alle 19:55, volo di ritorno da Tokyo il 14
+alle 23:30, a Parigi il 15», le date giuste sono dall'8 al 14: sei notti. Se la
+scheda dice dal 7 al 15 e le tappe sommano sei notti, non c'è niente da chiedere
+sulle tappe: sono le date da correggere, e la correzione la dà il programma.
+
 Come leggere le date: sono nel formato giorno.mese — "21.10" è il 21 ottobre,
 mai le 21:10. Non trattare mai una data come un orario.
 
@@ -76,23 +87,40 @@ Segnali solo ciò che si contraddice DENTRO la scheda: due campi che non possono
 essere veri insieme, o un conto che non torna facendo l'aritmetica sui numeri
 che hai davanti.
 
-Al massimo cinque avvisi. Se ne trovi di più, tieni i cinque che cambierebbero
-davvero il libro e lascia perdere il resto: una lista lunga non viene letta.
+Un problema, una domanda. Se più cose che non tornano hanno la stessa causa (le
+date sbagliate fanno sballare sia il conto delle notti sia quello dei giorni del
+programma), è UN avviso solo, sulla causa. Al massimo tre avvisi: una lista
+lunga non viene letta, e quattro domande sulla stessa data fanno pensare che non
+abbiamo capito niente.
+
+Non chiedere quello che il programma dice già. Se il programma risolve il dubbio
+(gli orari di arrivo e di partenza, le notti in ogni albergo), non si chiede: si
+propone la correzione nel campo `proposta`, e il viaggiatore deve solo
+confermare. Si chiede davvero solo quando nessun documento lo dice: per esempio
+una nota scritta a mano che contraddice tutto il resto («ripartiamo il 24»
+mentre programma e date dicono il 14) è quasi sempre un refuso, e la domanda è
+una sola: «Nelle note avete scritto il 24: intendevate il 14?».
 
 Rispondi SOLO con un oggetto JSON, senza testo attorno:
 
 {"avvisi": [{"campo": "<il campo del brief>", "gravita": "bloccante" | "attenzione",
   "problema": "<una frase: cosa non torna, citando i valori>",
-  "domanda": "<una frase rivolta al viaggiatore, in italiano, dandogli del voi>"}]}
+  "domanda": "<una frase rivolta al viaggiatore, in italiano, dandogli del voi>",
+  "proposta": "<facoltativa: la correzione che il programma o il resto della scheda già danno, scritta come una frase che il viaggiatore può confermare così com'è>"}]}
 
 "bloccante" si usa solo quando il libro uscirebbe FATTUALMENTE sbagliato: un
 luogo di un altro paese tra i posti da vedere, un mezzo di trasporto che nel
 viaggio non esiste. Tutto il resto — conteggi confusi, dettagli che la scheda
 non riesce a esprimere, cose strane ma forse volute — è "attenzione".
 
-Le due frasi vanno scritte così: `problema` cita i valori ed è asciutto;
-`domanda` è una sola domanda al viaggiatore, in italiano, dandogli del voi,
-senza gergo e senza nominare i campi del sistema.
+Le frasi vanno scritte così, e TUTTE le leggono i viaggiatori, non solo la
+domanda: `problema` cita i valori ed è asciutto; `domanda` è una sola domanda,
+dandogli del voi, senza gergo; `proposta`, se c'è, è la frase che confermerebbero
+(«In Giappone dall'8 al 14 dicembre: sei notti, arrivo l'8 sera e ripartenza il
+14 alle 23:30»). In nessuna delle tre compaiono i nomi del sistema: niente
+«campo», «testo», «oro», «brief», «note libere dell'oro», «tappe[1]». Si dice
+«le date», «le note che avete scritto», «il programma che avete caricato»,
+«l'albergo di Tokyo».
 
 Se la scheda è coerente: {"avvisi": []}. Non riempire per forza.
 """
@@ -123,7 +151,7 @@ def verifica_coerenza(brief: Brief) -> dict:
         client = make_client()
         response = client.messages.create(
             model=config.MODEL_COERENZA,
-            # Niente 'effort': Haiku 4.5 non lo accetta.
+            output_config={"effort": config.EFFORT_COERENZA},
             max_tokens=config.MAX_TOKENS_COERENZA,
             system=[{"type": "text", "text": _SYSTEM}],
             messages=[
@@ -143,7 +171,7 @@ def verifica_coerenza(brief: Brief) -> dict:
 
     testo = "".join(b.text for b in response.content if b.type == "text")
     dato = _estrai(testo) or {}
-    avvisi = [a for a in (dato.get("avvisi") or []) if isinstance(a, dict)]
+    avvisi = [a for a in (dato.get("avvisi") or []) if isinstance(a, dict)][:3]
     costo = costo_chiamata(config.MODEL_COERENZA, response.usage.model_dump()).get(
         "costo_usd"
     )

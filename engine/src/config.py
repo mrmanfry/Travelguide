@@ -58,8 +58,13 @@ MAX_TOKENS_META_SALVAGE = 4000  # un capitolo pieno di nomi tronca un JSON da 20
 # interne e residui di un altro viaggio (un campo del form rimasto pieno). È
 # lettura critica di una scheda, non ricerca né scrittura: sta sul modello più
 # economico e costa millesimi contro i venti dollari del libro.
-MODEL_COERENZA = "claude-haiku-4-5"
-MAX_TOKENS_COERENZA = 1500
+# Era Haiku 4.5: su un programma lungo faceva domande doppie e citava al
+# cliente i nomi dei campi. Sonnet a sforzo basso costa qualche centesimo, ed è
+# la prima cosa del motore che il cliente legge. Il tetto comprende il
+# ragionamento, che con effort basso resta breve.
+MODEL_COERENZA = "claude-sonnet-5-5"
+EFFORT_COERENZA = "low"
+MAX_TOKENS_COERENZA = 6000
 
 # Le mappe dei capitoli sulle tappe. Il modello legge il capitolo già scritto e
 # ne elenca i luoghi con le parole da cercare — MAI le coordinate, che vengono

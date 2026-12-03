@@ -914,7 +914,11 @@ def web():
     def coerenza(payload: dict, request: Request):
         """Controlla una scheda PRIMA di scrivere, e ritorna i punti che non tornano.
 
-        body: {"brief": {...}} → {"avvisi": [{campo, gravita, problema, domanda}]}
+        body: {"brief": {...}} → {"avvisi": [{campo, gravita, problema, domanda, proposta?}]}
+
+        `proposta`, quando c'è, è la correzione che il programma caricato già
+        dà («in Giappone dall'8 al 14 dicembre»): il sito la mostra con un
+        «Sì, è così» che la manda come risposta, invece di far scrivere il cliente.
 
         Esiste per una ragione di sequenza. Lo stesso controllo gira anche dentro
         la generazione, ma lì è tardi: quando gli avvisi compaiono, il motore ha
@@ -922,7 +926,7 @@ def web():
         form e l'intervista, prima di /generate — il viaggiatore corregge le date
         mentre correggere non costa ancora niente.
 
-        Costa millesimi di dollaro e una decina di secondi. Se fallisce, ritorna
+        Costa qualche centesimo e una decina di secondi. Se fallisce, ritorna
         una lista vuota: non deve mai impedire di partire.
         """
         _controlla_porta(request)
