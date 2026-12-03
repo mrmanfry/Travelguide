@@ -165,3 +165,30 @@ def test_tetto_e_sforzo_valgono_solo_per_il_loro_run(monkeypatch):
     m._per_questo_run("GUIDE_EFFORT_GENERAZIONE", None)
     assert "GUIDE_MAX_COSTO_USD" not in os.environ
     assert os.environ["GUIDE_EFFORT_GENERAZIONE"] == "medium"
+
+
+def test_avviso_al_sito_spostato(monkeypatch, capsys):
+    # Il sito è passato al dominio vero: il vecchio risponde 307 a tutto. Il log
+    # deve dire dove si è spostato, non che «la porta non esiste».
+    import email.message
+    import urllib.error
+    import urllib.request
+
+    import modal_app as m
+
+    monkeypatch.setenv("SITO_BASE_URL", "https://vecchio.example")
+    monkeypatch.delenv("SITO_EVENTO_URL", raising=False)
+    monkeypatch.setenv("GATE_SECRET", GATE)
+    intestazioni = email.message.Message()
+    intestazioni["location"] = "https://nuovo.example/api/public/motore-evento"
+    chiamate = []
+
+    def urlopen(richiesta, timeout=None):
+        chiamate.append(richiesta.full_url)
+        raise urllib.error.HTTPError(richiesta.full_url, 307, "Temporary Redirect", intestazioni, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    m._avvisa_sito(JOB, "anteprima")
+    err = capsys.readouterr().err
+    assert "https://nuovo.example/api/public/motore-evento" in err and "SPOSTATO" in err
+    assert chiamate == ["https://vecchio.example/api/public/motore-evento"]  # niente controprova, niente seguito

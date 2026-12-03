@@ -137,6 +137,17 @@ def _avvisa_sito(job_id: str, fase: str) -> None:
             f"  corpo: {corpo}",
             file=sys.stderr,
         )
+        if 300 <= exc.code < 400:
+            # Un rimando non è un rifiuto: il dominio manda tutto altrove (tipico
+            # quando il sito passa al dominio vero). Non lo seguiamo da soli:
+            # porteremmo il segreto dove dice un'intestazione che non controlliamo.
+            print(
+                f"  rimanda a: {exc.headers.get('location', '?')}\n"
+                f"  verdetto: il sito si è SPOSTATO — metti il nuovo indirizzo in "
+                f"SITO_BASE_URL (o SITO_EVENTO_URL) nel secret di Modal",
+                file=sys.stderr,
+            )
+            return
         _controprova(url, exc.code, corpo)
     except Exception as exc:
         print(f"avviso al sito non riuscito ({fase}): {type(exc).__name__}: {exc}", file=sys.stderr)
