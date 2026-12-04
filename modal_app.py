@@ -1366,6 +1366,8 @@ def web():
         except lulu.ErroreLulu as exc:
             print(f"Preventivo {job_id}: {exc}", file=sys.stderr)
             raise HTTPException(status_code=502, detail="Lulu non ha risposto al preventivo.")
+        except RuntimeError as exc:  # chiavi dell'ambiente mancanti: lo si dice com'è
+            raise HTTPException(status_code=503, detail=str(exc))
 
     @api.post("/jobs/{job_id}/stampa")
     def ordina_stampa_endpoint(job_id: str, request: Request, payload: dict):
@@ -1395,6 +1397,18 @@ def web():
             lulu.indirizzo_pulito(richiesta["indirizzo"])
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+        # Quello che farebbe fallire l'ordine dopo, in silenzio, nel container
+        # di stampa: lo si dice adesso, a chi ha premuto il pulsante.
+        try:
+            lulu._chiavi(richiesta["ambiente"])
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
+        from src import config as cfg
+
+        if not (richiesta.get("email_contatto") or cfg.STAMPA_EMAIL or "").strip():
+            raise HTTPException(status_code=503, detail=(
+                "Manca l'email a cui Lulu scrive se un ordine ha un problema: "
+                "GUIDE_STAMPA_EMAIL nel secret lulu-secret."))
         gia = leggi_ordine(job_id) or {}
         if gia.get("ordine_id") == richiesta["ordine_id"]:
             return {"ok": True, "gia_ordinato": True}

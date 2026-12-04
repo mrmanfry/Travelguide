@@ -34,6 +34,10 @@ def motore(tmp_path, monkeypatch, uscita):
         monkeypatch.setenv("GATE_SECRET", GATE)
         monkeypatch.setenv("LULU_CLIENT_KEY", "k")
         monkeypatch.setenv("LULU_CLIENT_SECRET", "segreto-lulu")
+        monkeypatch.delenv("LULU_PRODUZIONE_CLIENT_KEY", raising=False)
+        monkeypatch.delenv("LULU_PRODUZIONE_CLIENT_SECRET", raising=False)
+        from src import config as cfg
+        monkeypatch.setattr(cfg, "STAMPA_EMAIL", "stampa@example.com")
         if letture_chiuse:
             monkeypatch.setenv("GATE_LETTURE", "1")
         else:
@@ -122,9 +126,19 @@ def test_stampa_preventivo_ordine_file_e_webhook(motore, libro, monkeypatch):
     assert spawn[0][1]["ambiente"] == "sandbox" and r.json()["gia_ordinato"] is False
     assert c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_9", "indirizzo": INDIRIZZO, "livello": "MAIL",
                                                "ambiente": "live"}, headers=PORTA).status_code == 400
-    r = c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_2", "indirizzo": INDIRIZZO, "livello": "MAIL",
-                                           "ambiente": "produzione"}, headers=PORTA)
+    # Una copia vera senza le chiavi vere si ferma qui, con il perché, non dopo nel container.
+    corpo_vero = {"ordine_id": "cs_2", "indirizzo": INDIRIZZO, "livello": "MAIL", "ambiente": "produzione"}
+    r = c.post(f"/jobs/{JOB}/stampa", json=corpo_vero, headers=PORTA)
+    assert r.status_code == 503 and "LULU_PRODUZIONE_CLIENT_KEY" in r.json()["detail"] and len(spawn) == 1
+    monkeypatch.setenv("LULU_PRODUZIONE_CLIENT_KEY", "k-vera")
+    monkeypatch.setenv("LULU_PRODUZIONE_CLIENT_SECRET", "s-vera")
+    r = c.post(f"/jobs/{JOB}/stampa", json=corpo_vero, headers=PORTA)
     assert r.status_code == 200 and spawn[1][1]["ambiente"] == "produzione"
+    from src import config as cfg
+    monkeypatch.setattr(cfg, "STAMPA_EMAIL", "")
+    r = c.post(f"/jobs/{JOB}/stampa", json={**corpo_vero, "ordine_id": "cs_3"}, headers=PORTA)
+    assert r.status_code == 503 and "GUIDE_STAMPA_EMAIL" in r.json()["detail"]
+    monkeypatch.setattr(cfg, "STAMPA_EMAIL", "stampa@example.com")
     r = c.post(f"/jobs/{JOB}/stampa/preventivo", json={"indirizzo": INDIRIZZO, "ambiente": "produzione"}, headers=PORTA)
     assert r.status_code == 200 and r.json()["ambiente"] == "produzione"
     assert c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_1", "livello": "MAIL"}, headers=PORTA).status_code == 400
