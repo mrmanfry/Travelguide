@@ -174,3 +174,29 @@ def test_aggiornamenti_di_un_ordine_precedente_ignorati(uscita, brief):
     _, ordine = o.aggiorna_da_lulu({"id": 900, "external_id": f"{brief.brief_id}.admin-2",
                                     "status": {"name": "IN_PRODUCTION"}})
     assert ordine["lulu"]["stato"] == "IN_PRODUCTION"
+
+
+def test_interno_di_stampa_niente_testo_nella_zona_del_taglio(brief, libro, tmp_path):
+    # Il controllo fatto a mano sul libro di Elena, reso automatico: formato con
+    # l'abbondanza, corpo a 14/17 mm speculari, e nessun carattere a meno di
+    # 4 mm dal taglio (i numeri delle linguette stavano a 2,5 mm).
+    import pypdfium2 as pdfium
+
+    from src.pdf import scrivi_pdf_stampa
+
+    percorso, pagine = scrivi_pdf_stampa(brief, libro, tmp_path / "interno.pdf")
+    assert pagine % 2 == 0
+    doc = pdfium.PdfDocument(str(percorso))
+    linguette = 0
+    for i in range(len(doc)):
+        p = doc[i]
+        assert [round(v * 25.4 / 72, 2) for v in p.get_size()] == [154.35, 216.35]
+        tp = p.get_textpage()
+        for c in range(tp.count_chars()):
+            if not tp.get_text_range(c, 1).strip():
+                continue
+            l, b, r, t = (v * 25.4 / 72 for v in tp.get_charbox(c))  # origine sul taglio
+            vicino = min(l, 148 - r, b, 210 - t)
+            assert vicino >= 4.0, f"pagina {i + 1}: carattere a {vicino:.1f} mm dal taglio"
+            linguette += min(l, 148 - r) < 8
+    assert linguette  # le linguette ci sono, e stanno dentro

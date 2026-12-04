@@ -12,12 +12,16 @@
 
 @page { bleed: 3.175mm; }
 
-@page tappa:right        { @right-middle  { margin-right: -3.175mm; padding-right: 3.175mm; } }
-@page tappa:left         { @left-middle   { margin-left:  -3.175mm; padding-left:  3.175mm; } }
-@page collegamento:right { @right-top     { margin-right: -3.175mm; padding-right: 3.175mm; } }
-@page collegamento:left  { @left-top      { margin-left:  -3.175mm; padding-left:  3.175mm; } }
-@page cornice:right      { @right-bottom  { margin-right: -3.175mm; padding-right: 3.175mm; } }
-@page cornice:left       { @left-bottom   { margin-left:  -3.175mm; padding-left:  3.175mm; } }
+/* In stampa la parte visibile della linguetta è più larga (10 mm invece di 7):
+   la lama può scostarsi di qualche millimetro, e un numero romano centrato a
+   3,5 mm dal taglio («IV», «VII») arrivava a 2,5 mm dal bordo — dentro la
+   zona che il taglio può mangiare. A 10 mm il numero sta a 5 mm dal taglio. */
+@page tappa:right        { @right-middle  { width: 10mm; margin-left: 4mm;  margin-right: -3.175mm; padding-right: 3.175mm; } }
+@page tappa:left         { @left-middle   { width: 10mm; margin-right: 4mm; margin-left:  -3.175mm; padding-left:  3.175mm; } }
+@page collegamento:right { @right-top     { width: 10mm; margin-left: 4mm;  margin-right: -3.175mm; padding-right: 3.175mm; } }
+@page collegamento:left  { @left-top      { width: 10mm; margin-right: 4mm; margin-left:  -3.175mm; padding-left:  3.175mm; } }
+@page cornice:right      { @right-bottom  { width: 10mm; margin-left: 4mm;  margin-right: -3.175mm; padding-right: 3.175mm; } }
+@page cornice:left       { @left-bottom   { width: 10mm; margin-right: 4mm; margin-left:  -3.175mm; padding-left:  3.175mm; } }
 
 /* In un libro di carta i rimandi non si cliccano. */
 a { color: inherit; text-decoration: none; }
