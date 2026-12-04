@@ -201,6 +201,16 @@ def aggiorna_da_lulu(lavoro: dict) -> tuple[str, dict] | None:
     ordine = leggi_ordine(job_id)
     if not ordine:
         return None
+    # Un libro tiene l'ultimo ordine. Gli aggiornamenti di un ordine precedente
+    # (la prova in sandbox prima della copia vera) continuano ad arrivare per
+    # ore: senza questo controllo avrebbero scritto il loro stato su quello
+    # dell'ordine vero.
+    atteso = f"{job_id}.{ordine.get('ordine_id')}"
+    id_lulu = (ordine.get("lulu") or {}).get("id")
+    if riferimento != atteso or (id_lulu and lavoro.get("id") and int(lavoro["id"]) != int(id_lulu)):
+        print(f"Stampa {job_id}: aggiornamento di Lulu per un ordine precedente "
+              f"({riferimento}, {lavoro.get('id')}), ignorato.")
+        return None
     stato = lavoro.get("status") or {}
     nome = stato.get("name")
     ordine["lulu"]["stato"] = nome

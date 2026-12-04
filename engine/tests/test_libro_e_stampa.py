@@ -160,3 +160,17 @@ def test_ordine_in_produzione_senza_chiavi_vere_si_ferma(monkeypatch):
     monkeypatch.delenv("LULU_PRODUZIONE_CLIENT_SECRET", raising=False)
     with lulu.con_ambiente("produzione"), pytest.raises(RuntimeError, match="LULU_PRODUZIONE_CLIENT_KEY"):
         lulu._chiavi()
+
+
+def test_aggiornamenti_di_un_ordine_precedente_ignorati(uscita, brief):
+    # La prova in sandbox continua a mandare aggiornamenti dopo che è partita la
+    # copia vera: non devono scrivere il loro stato su quello dell'ordine vero.
+    o._scrivi_ordine(brief.brief_id, {"ordine_id": "admin-2", "stati": [],
+                                      "lulu": {"id": 900, "stato": "PRODUCTION_DELAYED", "ambiente": "produzione"}})
+    vecchio = {"id": 375126, "external_id": f"{brief.brief_id}.admin-1", "status": {"name": "CANCELED"}}
+    assert o.aggiorna_da_lulu(vecchio) is None
+    assert o.aggiorna_da_lulu({**vecchio, "external_id": f"{brief.brief_id}.admin-2"}) is None  # altro ordine Lulu
+    assert o.leggi_ordine(brief.brief_id)["lulu"]["stato"] == "PRODUCTION_DELAYED"
+    _, ordine = o.aggiorna_da_lulu({"id": 900, "external_id": f"{brief.brief_id}.admin-2",
+                                    "status": {"name": "IN_PRODUCTION"}})
+    assert ordine["lulu"]["stato"] == "IN_PRODUCTION"
