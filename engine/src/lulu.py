@@ -1,12 +1,22 @@
 """Il client della Print API di Lulu: preventivo, ordine, stato, firma dei webhook.
 
-Solo libreria standard. Le chiavi stanno nel secret Modal `lulu-secret`
-(LULU_CLIENT_KEY, LULU_CLIENT_SECRET) e non escono mai dal motore: il sito
-chiede al motore, il motore chiede a Lulu. LULU_AMBIENTE sceglie il server:
-"sandbox" (il default: ordini finti, carte di prova) o "produzione".
+Solo libreria standard. Le chiavi stanno nel secret Modal `lulu-secret` e non
+escono mai dal motore: il sito chiede al motore, il motore chiede a Lulu.
+
+Due ambienti, scelti ORDINE PER ORDINE e non per tutto il motore:
+- "sandbox" (il default): ordini finti, niente stampa e niente addebito.
+  Chiavi LULU_CLIENT_KEY e LULU_CLIENT_SECRET, da developers.sandbox.lulu.com;
+- "produzione": la copia vera, addebitata sulla carta del conto Lulu.
+  Chiavi LULU_PRODUZIONE_CLIENT_KEY e LULU_PRODUZIONE_CLIENT_SECRET, da
+  developers.lulu.com.
+Un pagamento di prova sul sito va in sandbox, uno vero in produzione: con un
+interruttore unico (il vecchio LULU_AMBIENTE, che non si legge più) un
+pagamento con la carta di prova avrebbe stampato davvero, a nostre spese.
 """
 
 import base64
+import contextlib
+import contextvars
 import hashlib
 import hmac
 import json
@@ -33,26 +43,53 @@ class ErroreLulu(RuntimeError):
         self.stato, self.corpo = stato, corpo
 
 
+CHIAVI = {"sandbox": ("LULU_CLIENT_KEY", "LULU_CLIENT_SECRET"),
+          "produzione": ("LULU_PRODUZIONE_CLIENT_KEY", "LULU_PRODUZIONE_CLIENT_SECRET")}
+
+_ambiente = contextvars.ContextVar("lulu_ambiente", default="sandbox")
+
+
+def ambiente_valido(a) -> str:
+    """'sandbox' o 'produzione'; nient'altro passa, nemmeno 'live' o 'test'."""
+    valore = str(a or "").strip().lower()
+    if valore not in SERVER:
+        raise ValueError(f"Ambiente Lulu sconosciuto: {a!r}. Si usa 'sandbox' o 'produzione'.")
+    return valore
+
+
 def ambiente() -> str:
-    a = os.environ.get("LULU_AMBIENTE", "sandbox").strip().lower()
-    return a if a in SERVER else "sandbox"
+    """L'ambiente della chiamata in corso: 'sandbox' se nessuno ha detto altro."""
+    return _ambiente.get()
+
+
+@contextlib.contextmanager
+def con_ambiente(a: str):
+    """Tutte le chiamate a Lulu dentro il blocco vanno all'ambiente `a`."""
+    segno = _ambiente.set(ambiente_valido(a))
+    try:
+        yield
+    finally:
+        _ambiente.reset(segno)
 
 
 def _base() -> str:
     return SERVER[ambiente()]
 
 
-def _chiavi() -> tuple[str, str]:
-    k, s = os.environ.get("LULU_CLIENT_KEY", "").strip(), os.environ.get("LULU_CLIENT_SECRET", "").strip()
+def _chiavi(a: str | None = None) -> tuple[str, str]:
+    a = a or ambiente()
+    nome_k, nome_s = CHIAVI[a]
+    k, s = os.environ.get(nome_k, "").strip(), os.environ.get(nome_s, "").strip()
     if not k or not s:
-        raise RuntimeError("Chiavi Lulu mancanti: LULU_CLIENT_KEY e LULU_CLIENT_SECRET nel secret lulu-secret.")
+        raise RuntimeError(f"Chiavi Lulu {a} mancanti: {nome_k} e {nome_s} nel secret lulu-secret.")
     return k, s
 
 
-_gettone = {"valore": None, "scade": 0.0}
+_gettoni = {a: {"valore": None, "scade": 0.0} for a in SERVER}
 
 
 def _token() -> str:
+    _gettone = _gettoni[ambiente()]
     if _gettone["valore"] and time.time() < _gettone["scade"] - 60:
         return _gettone["valore"]
     k, s = _chiavi()
@@ -157,10 +194,22 @@ def ordine(id_lulu: int) -> dict:
 
 
 def firma_valida(corpo_grezzo: bytes, firma: str) -> bool:
-    """La firma dei webhook: HMAC-SHA256 del corpo così com'è, col segreto del cliente."""
-    _, segreto = _chiavi()
-    atteso = hmac.new(segreto.encode(), corpo_grezzo, hashlib.sha256).hexdigest()
-    return bool(firma) and hmac.compare_digest(atteso, firma.strip().lower())
+    """La firma dei webhook: HMAC-SHA256 del corpo così com'è, col segreto del cliente.
+
+    Lulu firma col segreto dell'ambiente in cui il webhook è iscritto, e il
+    webhook non dice quale: vale se torna con uno dei due segreti configurati.
+    """
+    if not firma:
+        return False
+    for a in SERVER:
+        try:
+            _, segreto = _chiavi(a)
+        except RuntimeError:
+            continue
+        atteso = hmac.new(segreto.encode(), corpo_grezzo, hashlib.sha256).hexdigest()
+        if hmac.compare_digest(atteso, firma.strip().lower()):
+            return True
+    return False
 
 
 def webhook(url: str) -> dict:
@@ -179,7 +228,7 @@ def prova_chiavi() -> str:
     """Chiede un gettone e dice in chiaro se le chiavi valgono per questo ambiente."""
     k, s = _chiavi()
     try:
-        _gettone["valore"] = None
+        _gettoni[ambiente()]["valore"] = None
         _token()
     except urllib.error.HTTPError as exc:
         altro = "produzione" if ambiente() == "sandbox" else "sandbox"

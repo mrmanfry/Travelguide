@@ -118,6 +118,15 @@ def test_stampa_preventivo_ordine_file_e_webhook(motore, libro, monkeypatch):
 
     r = c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_1", "indirizzo": INDIRIZZO, "livello": "MAIL"}, headers=PORTA)
     assert r.status_code == 200 and spawn[0][0] == JOB and spawn[0][2].startswith("https://")
+    # Senza ambiente l'ordine resta finto: una stampa vera la chiede solo un pagamento vero.
+    assert spawn[0][1]["ambiente"] == "sandbox" and r.json()["gia_ordinato"] is False
+    assert c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_9", "indirizzo": INDIRIZZO, "livello": "MAIL",
+                                               "ambiente": "live"}, headers=PORTA).status_code == 400
+    r = c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_2", "indirizzo": INDIRIZZO, "livello": "MAIL",
+                                           "ambiente": "produzione"}, headers=PORTA)
+    assert r.status_code == 200 and spawn[1][1]["ambiente"] == "produzione"
+    r = c.post(f"/jobs/{JOB}/stampa/preventivo", json={"indirizzo": INDIRIZZO, "ambiente": "produzione"}, headers=PORTA)
+    assert r.status_code == 200 and r.json()["ambiente"] == "produzione"
     assert c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_1", "livello": "MAIL"}, headers=PORTA).status_code == 400
     assert c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_1", "indirizzo": INDIRIZZO, "livello": "MAIL"}).status_code == 403
 
@@ -143,7 +152,7 @@ def test_stampa_preventivo_ordine_file_e_webhook(motore, libro, monkeypatch):
     assert c.post("/lulu/webhook", content=evento, headers={"Lulu-HMAC-SHA256": fw}).status_code == 200
     assert c.get(f"/jobs/{JOB}/stampa").json()["ordine"]["stato"] == "IN_PRODUCTION"
     r = c.post(f"/jobs/{JOB}/stampa", json={"ordine_id": "cs_1", "indirizzo": INDIRIZZO, "livello": "MAIL"}, headers=PORTA).json()
-    assert r["gia_ordinato"] is True and len(spawn) == 1
+    assert r["gia_ordinato"] is True and len(spawn) == 2  # cs_1 e cs_2, non un terzo
 
 
 def test_tetto_e_sforzo_valgono_solo_per_il_loro_run(monkeypatch):

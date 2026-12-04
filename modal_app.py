@@ -681,25 +681,37 @@ def prova_capitolo(job_id: str, numero: int, etichetta: str = "prova") -> str:
 
 
 @app.function(image=engine_image, secrets=[lulu_secret], timeout=120)
-def collega_lulu(url_motore: str = "https://filippomanfroni--travelguide-web.modal.run") -> str:
-    """Prova le chiavi Lulu del secret e iscrive il webhook degli ordini.
+def collega_lulu(url_motore: str = "https://filippomanfroni--travelguide-web.modal.run",
+                 ambiente: str = "sandbox") -> str:
+    """Prova le chiavi Lulu di un ambiente e iscrive lì il webhook degli ordini.
 
-    Si lancia a mano dopo aver creato o cambiato lulu-secret: usa le stesse
-    chiavi del motore, quindi se qui va, va anche negli ordini.
+    Si lancia a mano dopo aver creato o cambiato lulu-secret, una volta per
+    ambiente ('sandbox', 'produzione'): usa le stesse chiavi del motore,
+    quindi se qui va, va anche negli ordini.
     """
     _prepara_ambiente()
     from src import lulu
 
-    esito = lulu.prova_chiavi()
-    print(esito)
-    if not esito.startswith("OK"):
-        return esito
+    try:
+        ambiente = lulu.ambiente_valido(ambiente)
+    except ValueError as exc:
+        return str(exc)
+    with lulu.con_ambiente(ambiente):
+        try:
+            esito = lulu.prova_chiavi()
+        except RuntimeError as exc:  # chiavi mancanti: lo si dice, non si esplode
+            esito = f"NO: {exc}"
+        print(esito)
+        if not esito.startswith("OK"):
+            return esito
+        try:
+            w = lulu.webhook(url_motore.rstrip("/") + "/lulu/webhook")
+        except Exception as exc:
+            w = exc
     # Un errore torna come testo: un'eccezione del motore, dall'altra parte,
     # arriva come «No module named 'src'» e non si legge.
-    try:
-        w = lulu.webhook(url_motore.rstrip("/") + "/lulu/webhook")
-    except Exception as exc:
-        riga = f"{esito} Ma il webhook non si è iscritto: {exc}"
+    if isinstance(w, Exception):
+        riga = f"{esito} Ma il webhook non si è iscritto: {w}"
         print(riga)
         return riga
     riga = f"{esito} Webhook {w.get('id')} su {w.get('url')}, attivo: {w.get('is_active')}."
@@ -1347,7 +1359,8 @@ def web():
 
         indirizzo = (payload or {}).get("indirizzo") or {}
         try:
-            return preventivo(_brief_del_job(job_id), Path(libro_pdf), indirizzo)
+            return preventivo(_brief_del_job(job_id), Path(libro_pdf), indirizzo,
+                              ambiente=(payload or {}).get("ambiente") or "sandbox")
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         except lulu.ErroreLulu as exc:
@@ -1358,22 +1371,27 @@ def web():
     def ordina_stampa_endpoint(job_id: str, request: Request, payload: dict):
         """Manda in stampa il libro. SOLO dal webhook di Stripe, dopo il pagamento.
 
-        Corpo: {ordine_id, indirizzo, livello, email_contatto?}. Lo stesso
-        ordine_id due volte non stampa due copie: il webhook di Stripe può
-        arrivare più di una volta.
+        Corpo: {ordine_id, indirizzo, livello, email_contatto?, ambiente?}. Lo
+        stesso ordine_id due volte non stampa due copie: il webhook di Stripe può
+        arrivare più di una volta. `ambiente`: 'sandbox' (il default, per i
+        pagamenti di prova: nessuna copia, nessun addebito) o 'produzione' (per
+        i pagamenti veri). Senza, l'ordine resta finto: meglio un ordine vero
+        da rifare che una stampa vera pagata con una carta di prova.
         """
         _controlla_porta(request)
         _job_valido(job_id)
         output_volume.reload()
         if not os.path.exists(os.path.join(_job_dir(job_id), "guida.md")):
             raise HTTPException(status_code=409, detail="Il libro non è ancora finito.")
-        richiesta = {k: (payload or {}).get(k) for k in ("ordine_id", "indirizzo", "livello", "email_contatto")}
+        richiesta = {k: (payload or {}).get(k)
+                     for k in ("ordine_id", "indirizzo", "livello", "email_contatto", "ambiente")}
         if not richiesta["ordine_id"] or not richiesta["livello"] or not isinstance(richiesta["indirizzo"], dict):
             raise HTTPException(status_code=400, detail="Servono ordine_id, indirizzo e livello.")
         from src import lulu
         from src.ordini_stampa import leggi_ordine
 
         try:
+            richiesta["ambiente"] = lulu.ambiente_valido(richiesta["ambiente"] or "sandbox")
             lulu.indirizzo_pulito(richiesta["indirizzo"])
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))

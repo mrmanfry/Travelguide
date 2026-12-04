@@ -84,8 +84,9 @@ def _euro(v) -> float:
     return round(float(v), 2)
 
 
-def preventivo(brief, libro_pdf: Path, indirizzo: dict) -> dict:
+def preventivo(brief, libro_pdf: Path, indirizzo: dict, ambiente: str = "sandbox") -> dict:
     """Per ogni modo di spedire: quanto costa, quando arriva, se arriva in tempo."""
+    ambiente = lulu.ambiente_valido(ambiente)
     lulu.indirizzo_pulito(indirizzo)  # un indirizzo incompleto si dice subito, senza chiedere a Lulu
     from src.scelta_copertina import progetto_copertina
 
@@ -94,10 +95,13 @@ def preventivo(brief, libro_pdf: Path, indirizzo: dict) -> dict:
         raise ValueError(f"Il libro ha {pagine} pagine: per la brossura ne servono almeno {lulu.PAGINE_MIN}.")
     partenza = brief.date.inizio
     opzioni = []
-    for s in lulu.spedizioni(indirizzo, pagine):
+    with lulu.con_ambiente(ambiente):
+        modi = lulu.spedizioni(indirizzo, pagine)
+    for s in modi:
         livello = s.get("level")
         try:
-            c = lulu.costo(indirizzo, pagine, livello)
+            with lulu.con_ambiente(ambiente):
+                c = lulu.costo(indirizzo, pagine, livello)
         except lulu.ErroreLulu as exc:
             print(f"Preventivo {livello}: {exc}")
             continue
@@ -117,7 +121,7 @@ def preventivo(brief, libro_pdf: Path, indirizzo: dict) -> dict:
             "in_tempo": in_tempo,
         })
     opzioni.sort(key=lambda o: o["prezzo_eur"])
-    return {"pagine": pagine, "prodotto": lulu.PRODOTTO, "ambiente": lulu.ambiente(),
+    return {"pagine": pagine, "prodotto": lulu.PRODOTTO, "ambiente": ambiente,
             "partenza": partenza.isoformat() if partenza else None, "opzioni": opzioni}
 
 
@@ -144,11 +148,19 @@ def prepara_file(brief, libro: dict) -> dict:
 def ordina(brief, libro: dict, richiesta: dict, url_file, pubblica=lambda: None) -> dict:
     """Prepara i file e crea l'ordine su Lulu. Lo stesso ordine due volte non si stampa due volte.
 
-    `richiesta`: {ordine_id, indirizzo, livello, email_contatto}. `url_file(nome)`
-    dà l'indirizzo firmato da cui Lulu scarica interno e copertina.
-    `pubblica()`: rende i file visibili a chi li servirà (il commit della Volume),
-    PRIMA che l'ordine parta — Lulu li scarica subito.
+    `richiesta`: {ordine_id, indirizzo, livello, email_contatto, ambiente}.
+    `ambiente` è 'sandbox' (il default: nessuna copia, nessun addebito) o
+    'produzione' (la copia vera): lo decide il sito dal tipo di pagamento.
+    `url_file(nome)` dà l'indirizzo firmato da cui Lulu scarica interno e
+    copertina. `pubblica()`: rende i file visibili a chi li servirà (il commit
+    della Volume), PRIMA che l'ordine parta — Lulu li scarica subito.
     """
+    ambiente = lulu.ambiente_valido(richiesta.get("ambiente") or "sandbox")
+    with lulu.con_ambiente(ambiente):
+        return _ordina(brief, libro, richiesta, url_file, pubblica, ambiente)
+
+
+def _ordina(brief, libro: dict, richiesta: dict, url_file, pubblica, ambiente: str) -> dict:
     esistente = leggi_ordine(brief.brief_id) or {}
     if esistente.get("ordine_id") == richiesta["ordine_id"] and esistente.get("lulu", {}).get("id"):
         print(f"Stampa {brief.brief_id}: ordine {richiesta['ordine_id']} già creato, non lo ripeto.")
@@ -173,7 +185,7 @@ def ordina(brief, libro: dict, richiesta: dict, url_file, pubblica=lambda: None)
     dati = {"ordine_id": richiesta["ordine_id"], "livello": richiesta["livello"],
             "creato_il": datetime.now(timezone.utc).isoformat(), "file": file,
             "lulu": {"id": risposta.get("id"), "stato": (risposta.get("status") or {}).get("name"),
-                     "ambiente": lulu.ambiente()},
+                     "ambiente": ambiente},
             "stati": [{"nome": (risposta.get("status") or {}).get("name"),
                        "quando": datetime.now(timezone.utc).isoformat()}]}
     _scrivi_ordine(brief.brief_id, dati)

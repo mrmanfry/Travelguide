@@ -128,3 +128,35 @@ def test_il_titolo_del_libro_ha_le_sue_regole():
     assert "TITOLO DEL LIBRO" in outline and "«senza fretta»" in outline
     assert "Niente nomi dei viaggiatori" in outline
     assert "TITOLO DEL LIBRO" in capitolo and "«senza fretta»" in capitolo
+
+
+def test_lulu_sceglie_ambiente_e_chiavi_ordine_per_ordine(monkeypatch):
+    # Un pagamento di prova va in sandbox, uno vero in produzione: mai un
+    # interruttore unico per tutto il motore.
+    monkeypatch.setenv("LULU_CLIENT_KEY", "k-sandbox")
+    monkeypatch.setenv("LULU_CLIENT_SECRET", "s-sandbox")
+    monkeypatch.setenv("LULU_PRODUZIONE_CLIENT_KEY", "k-vera")
+    monkeypatch.setenv("LULU_PRODUZIONE_CLIENT_SECRET", "s-vera")
+    monkeypatch.setenv("LULU_AMBIENTE", "produzione")  # il vecchio interruttore non conta più
+    assert lulu.ambiente() == "sandbox" and lulu._base() == "https://api.sandbox.lulu.com"
+    assert lulu._chiavi() == ("k-sandbox", "s-sandbox")
+    with lulu.con_ambiente("produzione"):
+        assert lulu._base() == "https://api.lulu.com" and lulu._chiavi() == ("k-vera", "s-vera")
+    assert lulu.ambiente() == "sandbox"
+    for sbagliato in ("live", "test", "", None):
+        with pytest.raises(ValueError):
+            lulu.ambiente_valido(sbagliato)
+    # Il webhook arriva firmato col segreto dell'ambiente in cui è iscritto.
+    corpo = b'{"topic":"PRINT_JOB_STATUS_CHANGED"}'
+    for segreto in (b"s-sandbox", b"s-vera"):
+        assert lulu.firma_valida(corpo, hmac.new(segreto, corpo, hashlib.sha256).hexdigest())
+    assert not lulu.firma_valida(corpo, hmac.new(b"altro", corpo, hashlib.sha256).hexdigest())
+
+
+def test_ordine_in_produzione_senza_chiavi_vere_si_ferma(monkeypatch):
+    monkeypatch.setenv("LULU_CLIENT_KEY", "k-sandbox")
+    monkeypatch.setenv("LULU_CLIENT_SECRET", "s-sandbox")
+    monkeypatch.delenv("LULU_PRODUZIONE_CLIENT_KEY", raising=False)
+    monkeypatch.delenv("LULU_PRODUZIONE_CLIENT_SECRET", raising=False)
+    with lulu.con_ambiente("produzione"), pytest.raises(RuntimeError, match="LULU_PRODUZIONE_CLIENT_KEY"):
+        lulu._chiavi()
