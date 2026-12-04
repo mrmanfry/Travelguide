@@ -215,3 +215,28 @@ def test_avviso_al_sito_spostato(monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "https://nuovo.example/api/public/motore-evento" in err and "SPOSTATO" in err
     assert chiamate == ["https://vecchio.example/api/public/motore-evento"]  # niente controprova, niente seguito
+
+
+def test_spedito_avvisa_il_sito_una_volta(motore, monkeypatch):
+    # Lulu scrive solo a noi: lo «spedito» lo racconta il sito al cliente.
+    c, m, d, _ = motore()
+    avvisi = []
+    monkeypatch.setattr(m, "_avvisa_sito", lambda job, fase, extra=None: avvisi.append((job, fase, extra)))
+    (d / "stampa").mkdir(exist_ok=True)
+    (d / "stampa" / "ordine.json").write_text(json.dumps(
+        {"ordine_id": "cs_7", "livello": "MAIL", "lulu": {"id": 70, "stato": "IN_PRODUCTION", "ambiente": "produzione"}}),
+        encoding="utf-8")
+
+    def manda(nome):
+        evento = json.dumps({"topic": "PRINT_JOB_STATUS_CHANGED", "data": {
+            "id": 70, "external_id": f"{JOB}.cs_7", "status": {"name": nome}}}).encode()
+        firma = hmac.new(b"segreto-lulu", evento, hashlib.sha256).hexdigest()
+        assert c.post("/lulu/webhook", content=evento, headers={"Lulu-HMAC-SHA256": firma}).status_code == 200
+
+    manda("IN_PRODUCTION")
+    assert avvisi == []
+    manda("SHIPPED")
+    manda("SHIPPED")  # Lulu ripete: niente seconda email
+    assert avvisi == [(JOB, "stampa-spedita", {"ordine_id": "cs_7", "ambiente": "produzione"})]
+    manda("CANCELED")
+    assert avvisi[-1][1] == "stampa-problema"

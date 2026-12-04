@@ -66,7 +66,7 @@ def _url_evento() -> str:
     return f"{base}/api/public/motore-evento" if base else ""
 
 
-def _avvisa_sito(job_id: str, fase: str) -> None:
+def _avvisa_sito(job_id: str, fase: str, extra: dict | None = None) -> None:
     """Dice al sito che un lavoro ha cambiato fase, così può mandare l'email.
 
     Senza questo, un cambio di fase lo nota solo il browser mentre fa polling —
@@ -116,7 +116,7 @@ def _avvisa_sito(job_id: str, fase: str) -> None:
 
     richiesta = urllib.request.Request(
         url,
-        data=json.dumps({"job_id": job_id, "fase": fase}).encode("utf-8"),
+        data=json.dumps({**(extra or {}), "job_id": job_id, "fase": fase}).encode("utf-8"),
         headers=headers,
         method="POST",
     )
@@ -1467,7 +1467,21 @@ def web():
         if esito:
             output_volume.commit()
             job_id, ordine = esito
-            print(f"Stampa {job_id}: Lulu dice {ordine['lulu']['stato']}.")
+            nome = ordine["lulu"]["stato"]
+            print(f"Stampa {job_id}: Lulu dice {nome}.")
+            # Lulu scrive solo a noi, mai al cliente: «spedito» (con il link per
+            # seguire il pacco) e i problemi li deve raccontare il sito. Una
+            # volta sola per stato: Lulu può ripetere lo stesso aggiornamento.
+            fase = {"SHIPPED": "stampa-spedita", "REJECTED": "stampa-problema",
+                    "CANCELED": "stampa-problema"}.get(nome)
+            volte = sum(1 for s in ordine.get("stati") or [] if s.get("nome") == nome)
+            if fase and volte == 1:
+                from starlette.concurrency import run_in_threadpool
+
+                await run_in_threadpool(_avvisa_sito, job_id, fase, {
+                    "ordine_id": ordine.get("ordine_id"),
+                    "ambiente": ordine["lulu"].get("ambiente"),
+                })
         return {"ok": True}
 
     @api.get("/jobs/{job_id}/libro.pdf")
