@@ -320,7 +320,7 @@ L'attacco del libro: «{_attacco(libro, parole=80)}»
 Tre icone della libreria, approvate, come esempio di misura, densità e stile (i colori sono in #rrggbb; tu per il fondo scrivi il nome):
 {_esempi(libreria)}
 
-Scegli il soggetto: l'oggetto o il simbolo che un lettore italiano associa subito a questo viaggio e che si riconosce anche disegnato con poche forme: un monumento (la Tour Eiffel), un mezzo (il taxi giallo, il tram di Lisbona), un cibo o un oggetto tipico (il pastel de nata, la gondola, il bretzel). Preferisci un soggetto che sta bene da solo al centro di una copertina e che metta allegria. {REGOLA_LUOGO} Se il viaggio non ha nessun simbolo, metti "nessuno": true e lascia vuoti gli altri campi.{f'''
+Scegli il soggetto: l'oggetto o il simbolo che un lettore italiano associa subito a questo viaggio e che si riconosce anche disegnato con poche forme: un monumento (la Tour Eiffel), un mezzo (il taxi giallo, il tram di Lisbona), un cibo o un oggetto tipico (il pastel de nata, la gondola, il bretzel). Preferisci un soggetto che sta bene da solo al centro di una copertina e che metta allegria. Deve essere il motivo per cui si va in quel posto, o il simbolo che tutti gli associano: non una curiosità di secondo piano (in Islanda non si va per una chiesa di Reykjavík, e il suo cavallo non è il simbolo del paese). {REGOLA_LUOGO} Se il viaggio non ha nessun simbolo, metti "nessuno": true e lascia vuoti gli altri campi.{f'''
 
 Per questa copertina in particolare: {indicazione}''' if indicazione else ''}
 

@@ -328,3 +328,8 @@ def test_meta_fuori_libreria_stesse_regole(uscita):
     # «Polonia» e «Cracovia» erano anche tra i luoghi: il drago resta legato a Cracovia (non si svuota).
     salvata = ic.carica_disegnate()["il_drago_del_wawel"]
     assert salvata["dove"] == ["Cracovia", "Polonia"] or salvata["dove"] == ["Cracovia"]
+
+
+def test_il_soggetto_e_il_motivo_del_viaggio():
+    prompt = ic._istruzioni(_brief("Reykjavík", "isl"), {"capitoli": []}, ic.carica_icone())
+    assert "il motivo per cui si va in quel posto" in prompt
