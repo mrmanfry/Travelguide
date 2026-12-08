@@ -75,12 +75,13 @@ def brief_di(chiave: str) -> Brief:
         "viaggiatori": {"nomi": []}})
 
 
-def disegna_variante(client, chiave: str, indice: int, precedenti: list[dict] = ()) -> dict:
+def disegna_variante(client, chiave: str, indice: int, precedenti: list[dict] = (), extra: str = "") -> dict:
     """Una bozza: il disegno al volo con l'indicazione `indice`. Niente sul volume:
     torna tutto, PNG compreso, e chi raccoglie scrive.
 
     `precedenti`: le varianti già disegnate per questa meta ({lettera, nome, fondo}),
     perché questa venga diversa: un altro fondo, e se si può un altro soggetto.
+    `extra`: un'indicazione di chi sceglie («la paella, senza bandiera»): vince sulle altre.
     """
     titolo_meta, _ = DESTINAZIONI[chiave]
     indicazione = INDICAZIONI[indice][1] + f" Il titolo della copertina è «{titolo_meta}»: scrivi questo in \"titolo\"."
@@ -88,6 +89,8 @@ def disegna_variante(client, chiave: str, indice: int, precedenti: list[dict] = 
         gia = "; ".join(f"{p['lettera']}: {p['nome']} su fondo {p.get('fondo_nome') or p.get('fondo')}" for p in precedenti)
         indicazione += (f" Per questa meta sono già state disegnate altre varianti ({gia}): usa un fondo diverso da "
                         "tutti questi (sempre del carattere del luogo), e un soggetto diverso se l'indicazione lo permette.")
+    if extra:
+        indicazione += f" Soprattutto, chi sceglie le copertine chiede: {extra}"
     esito = ic.disegna_icona(client, brief_di(chiave), {"capitoli": []}, ic.carica_icone(), indicazione=indicazione)
     passata = esito["voce"] is not None
     scelta = esito if passata else (esito.get("ultima") or {})
@@ -102,13 +105,13 @@ def _riassunto(v: dict) -> dict:
     return {"lettera": v["lettera"], "nome": voce.get("nome", ""), "fondo_nome": nome_fondo}
 
 
-def disegna_meta(client, chiave: str, indici: list[int], precedenti: list[dict] = ()) -> list:
+def disegna_meta(client, chiave: str, indici: list[int], precedenti: list[dict] = (), extra: str = "") -> list:
     """Le varianti di una meta, una dopo l'altra: ognuna sa cosa hanno fatto le altre.
     Un errore su una variante non ferma le altre: al suo posto c'è l'eccezione."""
     precedenti, fatte = list(precedenti), []
     for i in indici:
         try:
-            v = disegna_variante(client, chiave, i, precedenti)
+            v = disegna_variante(client, chiave, i, precedenti, extra)
         except Exception as exc:
             fatte.append(exc)
             continue

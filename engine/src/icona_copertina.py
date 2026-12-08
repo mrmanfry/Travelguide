@@ -261,7 +261,7 @@ REGOLE = """Le regole del disegno:
   - "ellisse": "n" = [cx, cy, rx, ry]
   - "rettangolo": "n" = [x, y, larghezza, altezza, raggio degli angoli]
   - "linea": "n" = [x1, y1, x2, y2, spessore], con gli estremi arrotondati
-  - "testo": "n" = [x, y, corpo] e "testo": quasi mai. Niente scritte sull'icona, nemmeno il nome dell'oggetto (TUK TUK, CADILLAC): si vede cos'è. Solo se la scritta è sull'oggetto vero e senza non si riconosce (l'insegna TAXI del taxi di New York). Al massimo 8 lettere maiuscole, centrata su x con la base a y; mai il nome del luogo.
+  - "testo": "n" = [x, y, corpo] e "testo": solo l'insegna che l'oggetto ha davvero e che aiuta a riconoscerlo (TAXI sul taxi di New York, TUK TUK sul tuk-tuk). Mai la scritta di un altro oggetto (TAXI su un tuk-tuk), mai un marchio (CADILLAC), mai parole a caso (BANK su un autobus), mai il nome del luogo. Al massimo 8 lettere maiuscole, centrata su x con la base a y.
   I campi che una forma non usa restano vuoti: "d": "", "testo": "", "n": [].
 - Nessun numero sotto -2 o sopra 202.
 - Lo stile è quello dei pittogrammi dei manifesti di viaggio: forme geometriche piene e semplici, simmetriche quando il soggetto lo è, il soggetto di fronte o di profilo. Niente contorni neri attorno alle forme, niente sfumature, niente ombre realistiche: le parti si distinguono per colore.
@@ -341,7 +341,7 @@ Si giudicano l'icona e i colori; l'impaginazione e i caratteri sono fissi e non 
 - "sembra": cosa raffigura a prima vista, in poche parole.
 - "riconoscibile": true se il soggetto si capisce (il lettore l'ha detto, o qualcosa di equivalente: «un dromedario» per «un cammello»; oppure chiunque, sapendo che è {nome}, lo vede subito) E il soggetto appartiene al viaggio a {luogo}{" e alle sue tappe" if tappe else ""}.
 - "voto": da 1 a 10. 9–10: un manifesto di viaggio da appendere, pulito e allegro; 8: chiaro e piacevole, piccoli difetti; 6–7: si capisce a fatica, oppure è goffo; sotto 6: sembra altro, o è brutto.
-- "problemi": i difetti concreti che si possono correggere nel disegno, ognuno con il punto dove sta e cosa fare: proporzioni sbagliate, pezzi staccati o sovrapposti male, forme che sembrano altro, dettagli troppo piccoli, l'icona che si confonde col fondo, troppi colori o colori che stonano, il titolo che si legge male sul fondo, un'aria da clipart, una scena dove basterebbe il soggetto da solo, scritte sull'icona. Non chiedere mai di aggiungere bandiere, scritte o simboli per far capire il paese: lo dice il titolo. Vuoto se non ce ne sono."""
+- "problemi": i difetti concreti che si possono correggere nel disegno, ognuno con il punto dove sta e cosa fare: proporzioni sbagliate, pezzi staccati o sovrapposti male, forme che sembrano altro, dettagli troppo piccoli, l'icona che si confonde col fondo, troppi colori o colori che stonano, il titolo che si legge male sul fondo, un'aria da clipart, una scena dove basterebbe il soggetto da solo, scritte che non sono l'insegna vera dell'oggetto (un marchio, una parola a caso, la scritta di un altro oggetto). Non chiedere mai di aggiungere bandiere, scritte o simboli per far capire il paese: lo dice il titolo. Vuoto se non ce ne sono."""
 
 
 def _forma_pulita(f: dict) -> dict:

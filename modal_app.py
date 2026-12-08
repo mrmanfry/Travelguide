@@ -685,7 +685,7 @@ def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo", ridisegna: bool 
     memory=2048,
     max_containers=8,   # otto mete alla volta: abbastanza veloce, senza sbattere sui limiti dell'API
 )
-def disegna_varianti_meta(chiave: str, indici: list, precedenti: list) -> list:
+def disegna_varianti_meta(chiave: str, indici: list, precedenti: list, extra: str = "") -> list:
     """Le bozze d'icona di una meta, una dopo l'altra (src/varianti_icone.py):
     ognuna sa cosa hanno fatto le altre, così vengono diverse. Non scrive sul
     volume: torna tutto, PNG compresi, e varianti_icone raccoglie."""
@@ -698,7 +698,8 @@ def disegna_varianti_meta(chiave: str, indici: list, precedenti: list) -> list:
     from src.chapter_runner import make_client
     from src.varianti_icone import disegna_meta
 
-    return [r if isinstance(r, dict) else repr(r) for r in disegna_meta(make_client(), chiave, indici, precedenti)]
+    return [r if isinstance(r, dict) else repr(r)
+            for r in disegna_meta(make_client(), chiave, indici, precedenti, extra)]
 
 
 @app.function(
@@ -707,19 +708,23 @@ def disegna_varianti_meta(chiave: str, indici: list, precedenti: list) -> list:
     timeout=4 * 60 * 60,
     memory=2048,
 )
-def varianti_icone(mete: str = "", quante: int = 4, rifai: bool = False) -> str:
+def varianti_icone(mete: str = "", quante: int = 4, rifai: bool = False, lettere: str = "",
+                   indicazione: str = "") -> str:
     """Quattro bozze d'icona per ogni meta della libreria curata, in un PDF da guardare.
 
         modal run --detach modal_app.py::varianti_icone                  # tutte le mete
         modal run --detach modal_app.py::varianti_icone --mete islanda,grecia
         modal run --detach modal_app.py::varianti_icone --mete islanda --rifai
+        modal run --detach modal_app.py::varianti_icone --mete barcellona --lettere B \\
+            --indicazione "la paella, senza bandiera"
 
     Il PDF finisce in output/_icone_varianti/varianti.pdf: una pagina per meta,
     le copertine A, B, C, D affiancate. Poi si sceglie con approva_icone.
     Le bozze di una meta si disegnano una dopo l'altra (ognuna con un fondo
     diverso dalle altre), le mete otto alla volta. Ogni meta si salva appena
     è pronta; se il giro si interrompe, rilanciandolo riparte da quelle che
-    mancano. Con --rifai le ridisegna tutte.
+    mancano. Con --rifai le ridisegna tutte; con --lettere solo quelle, e
+    --indicazione dice al disegnatore cosa vuoi (vince sulle altre indicazioni).
     """
     _prepara_ambiente()
     from src.varianti_icone import (DESTINAZIONI, INDICAZIONI, LETTERE, foglio, gia_fatta, precedenti_di,
@@ -731,15 +736,19 @@ def varianti_icone(mete: str = "", quante: int = 4, rifai: bool = False) -> str:
         raise ValueError(f"Mete sconosciute: {sconosciute}. Quelle possibili: {', '.join(DESTINAZIONI)}")
     quante = max(1, min(int(quante), len(INDICAZIONI)))
     output_volume.reload()
+    scelte_lettere = [LETTERE.index(l) for l in dict.fromkeys(lettere.upper()) if l in LETTERE]
     lavori = []
     for c in chiavi:
-        indici = [i for i in range(quante) if rifai or not gia_fatta(c, LETTERE[i])]
+        if scelte_lettere:
+            indici = scelte_lettere
+        else:
+            indici = [i for i in range(quante) if rifai or not gia_fatta(c, LETTERE[i])]
         if indici:
-            lavori.append((c, indici, precedenti_di(c, indici)))
-    da_fare = sum(len(ix) for _, ix, _ in lavori)
+            lavori.append((c, indici, precedenti_di(c, indici), indicazione.strip()))
+    da_fare = sum(len(ix) for _, ix, _, _ in lavori)
     print(f"Varianti: {len(chiavi)} mete × {quante}; da disegnare {da_fare} bozze, otto mete alla volta…", flush=True)
     costo, mancate, senza_credito = 0.0, [], False
-    for (c, indici, _), risultati in zip(lavori, disegna_varianti_meta.starmap(lavori, return_exceptions=True)):
+    for (c, indici, _, _), risultati in zip(lavori, disegna_varianti_meta.starmap(lavori, return_exceptions=True)):
         if not isinstance(risultati, list):
             risultati = [repr(risultati)] * len(indici)
         for i, r in zip(indici, risultati):

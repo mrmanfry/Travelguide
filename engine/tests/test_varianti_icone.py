@@ -148,3 +148,11 @@ def test_ripresa_e_mete_presenti(uscita):
     vi.salva_variante({**_variante("londra", 1), "voce": None})          # non riuscita: da rifare
     assert vi.gia_fatta("islanda", "A") and not vi.gia_fatta("londra", "B")
     assert vi.mete_presenti() == ["islanda"]
+
+
+def test_indicazione_di_chi_sceglie(uscita):
+    client = ClientFinto([], [ISLANDA, {"cosa": "una paella", "sicurezza": 9}, _giudizio(8)])
+    vi.disegna_variante(client, "barcellona", 1, extra="la paella, senza bandiera")
+    prompt = client.flussi[0]["messages"][0]["content"]
+    assert "chi sceglie le copertine chiede: la paella, senza bandiera" in prompt
+    assert "TUK TUK sul tuk-tuk" in ic.REGOLE and "BANK" in ic.REGOLE
