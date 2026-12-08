@@ -616,8 +616,10 @@ def rifai_copertina(job_id: str) -> str:
     genera_mappe.local(job_id, False, ["copertina"])
     with open(os.path.join(OUTPUT_ROOT, job_id, "copertina.json"), encoding="utf-8") as f:
         dati = json.load(f)
-    return json.dumps({k: dati.get(k) for k in ("stile", "scelta", "scelto_da", "costo_usd", "disegno")},
-                      ensure_ascii=False, indent=1)
+    riepilogo = json.dumps({k: dati.get(k) for k in ("stile", "scelta", "scelto_da", "costo_usd", "disegno")},
+                           ensure_ascii=False, indent=1)
+    print(riepilogo, flush=True)  # `modal run` non stampa quello che la funzione ritorna
+    return riepilogo
 
 
 @app.function(
@@ -654,6 +656,7 @@ def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo") -> str:
     brief = Brief.model_validate({"brief_id": bid, "date": {"inizio": "2027-04-10", "fine": "2027-04-15"},
                                   "tappe": [{"ordine": 1, "luogo": luogo, "notti": 5}],
                                   "viaggiatori": {"nomi": [n.strip() for n in nomi.split(",") if n.strip()]}})
+    print(f"Prova copertina: {luogo} (per {nomi}), stile {os.environ.get('GUIDE_COPERTINA_STILE') or 'pop'}.", flush=True)
     progetto = prepara_copertina(brief, {"capitoli": []}, client=make_client(), rifai=True)
     d = Path(OUTPUT_ROOT) / bid
     if progetto:
@@ -665,9 +668,13 @@ def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo") -> str:
         doc.close()
     output_volume.commit()
     dati = json.loads(file_copertina(bid).read_text(encoding="utf-8"))
-    return json.dumps({"cartella": f"output/{bid}", "scelta": dati.get("scelta"), "scelto_da": dati.get("scelto_da"),
-                       "costo_usd": dati.get("costo_usd"), "disegno": dati.get("disegno")},
-                      ensure_ascii=False, indent=1)
+    riepilogo = json.dumps({"cartella": f"output/{bid}", "stile": dati.get("stile") or "illustrata",
+                            "scelta": dati.get("scelta"), "scelto_da": dati.get("scelto_da"),
+                            "costo_usd": dati.get("costo_usd"), "disegno": dati.get("disegno")},
+                           ensure_ascii=False, indent=1)
+    # `modal run` non stampa quello che la funzione ritorna: il riepilogo va nei log.
+    print(riepilogo, flush=True)
+    return riepilogo
 
 
 @app.function(

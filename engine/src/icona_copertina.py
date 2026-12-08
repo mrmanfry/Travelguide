@@ -33,6 +33,11 @@ LIBRERIA = config.ENGINE_ROOT / "stampa" / "icone" / "libreria.json"
 MODELLO = "claude-sonnet-5-5"
 
 
+def _avanza(riga: str) -> None:
+    """Una riga di avanzamento, subito: il disegno dura minuti, e chi guarda i log deve vedere che lavora."""
+    print(riga, flush=True)
+
+
 # ---------------------------------------------------------------- le icone
 
 def carica_icone() -> dict:
@@ -256,6 +261,7 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
     messaggi = [{"role": "user", "content": _istruzioni(brief, libro, libreria)}]
     costo, giri, migliore = 0.0, [], None
     for giro in range(1, config.COPERTINA_GIRI + 1):
+        _avanza(f"Icona al volo, giro {giro}: il disegnatore sta disegnando (qualche minuto)…")
         risposta, dati, c = _chiama(client, messaggi, SCHEMA_ICONA, 32000)
         costo += c
         messaggi.append({"role": "assistant", "content": risposta.content})
@@ -267,10 +273,13 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
         progetto = componi(voce, titolo)
         errori = valida_pop(progetto)
         if errori:
+            _avanza(f"Icona al volo, giro {giro}: il disegno non passa il controllo ({'; '.join(errori[:3])}).")
             giri.append({"giro": giro, "errori": errori})
             messaggi.append({"role": "user", "content": "Il disegno non passa il controllo: " + "; ".join(errori)
                              + ". Correggi e rimanda il disegno intero, con le stesse regole."})
             continue
+        _avanza(f"Icona al volo, giro {giro}: {voce['nome']}, {len(voce['forme'])} forme, fondo {dati.get('fondo')}; "
+                "la guardano il lettore alla cieca e il critico…")
         png = png_fronte(brief, libro, progetto, coperto=True)
         _, cieco, c = _chiama(client, [{"role": "user", "content": [
             _immagine(png), {"type": "text", "text": CIECO}]}], SCHEMA_CIECO, 4000, effort="low")
@@ -287,9 +296,9 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
         passa = bool(giudizio.get("riconoscibile")) and voto >= config.COPERTINA_VOTO_MIN
         giri.append({"giro": giro, "voto": voto, "alla_cieca": cieco, "sembra": giudizio.get("sembra"),
                      "problemi": giudizio.get("problemi") or []})
-        print(f"Icona al volo, giro {giro}: {voce['nome']}; alla cieca «{cieco.get('luogo')}» "
-              f"({cieco.get('sicurezza')}/10); voto {voto}{' (passa)' if passa else ''}; "
-              f"difetti: {'; '.join(giudizio.get('problemi') or []) or 'nessuno'}.")
+        _avanza(f"Icona al volo, giro {giro}: {voce['nome']}; alla cieca «{cieco.get('luogo')}» "
+                f"({cieco.get('sicurezza')}/10); voto {voto}{' (passa)' if passa else ''}; "
+                f"difetti: {'; '.join(giudizio.get('problemi') or []) or 'nessuno'}.")
         if passa:
             migliore = {"voce": voce, "titolo": titolo, "png": png, "voto": voto}
             break
@@ -317,13 +326,19 @@ def prepara_pop(brief, libro: dict, client=None, cartella_giri=None) -> dict:
     icone = icone_complete()
     scelta, costo, da, disegno = None, 0.0, "motore", None
     if client is not None and icone:
+        _avanza(f"Icona: cerco tra le {len(icone)} icone già disegnate…")
         try:
             scelta, costo = scelta_del_modello(client, brief, libro, icone)
             da = MODELLO
         except Exception as exc:
-            print(f"Icona: la scelta del modello non è riuscita ({exc!r}), scelgo io.", file=sys.stderr)
+            print(f"Icona: la scelta del modello non è riuscita ({exc!r}), scelgo io.", file=sys.stderr, flush=True)
     if scelta is None:
         scelta, da = scelta_del_motore(brief, icone), "motore"
+    if scelta and scelta.get("icona"):
+        _avanza(f"Icona: «{scelta['icona']}» dalla libreria (scelta: {da}).")
+    elif client is not None and config.COPERTINA_AL_VOLO:
+        _avanza(f"Icona: nessuna icona della libreria è di questo viaggio, la disegno "
+                f"(fino a {config.COPERTINA_GIRI} giri).")
     if not (scelta and scelta.get("icona")) and client is not None and config.COPERTINA_AL_VOLO:
         try:
             esito = disegna_icona(client, brief, libro, carica_icone(), cartella_giri)
