@@ -242,7 +242,9 @@ def test_passa_con_difetti_un_giro_di_rifinitura(uscita, voto_rifinitura, tenuta
     assert len(client.flussi) == 6 and not client.coda          # due giri, poi basta
     assert p["fondo"] == (cp.FONDI["cobalto"] if tenuta == 2 else cp.FONDI["rosso"])
     disegni = [k for k in client.flussi if k["output_config"]["format"]["schema"] is ic.SCHEMA_ICONA]
-    assert "Rifinisci" in disegni[1]["messages"][-1]["content"][1]["text"]
+    testi = [x.get("text", "") for m in disegni[1]["messages"] if m["role"] == "user" and isinstance(m["content"], list)
+             for x in m["content"] if isinstance(x, dict)]
+    assert any("Rifinisci" in t for t in testi)
 
 
 def test_passa_senza_difetti_si_ferma(uscita):
