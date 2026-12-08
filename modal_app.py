@@ -726,9 +726,10 @@ def varianti_icone(mete: str = "", quante: int = 4) -> str:
     lavori = [(c, i) for c in chiavi for i in range(quante)]
     print(f"Varianti: {len(chiavi)} mete × {quante} = {len(lavori)} bozze, otto alla volta…", flush=True)
     output_volume.reload()
-    costo, mancate = 0.0, []
+    costo, mancate, senza_credito = 0.0, [], False
     for (c, i), r in zip(lavori, disegna_variante_icona.starmap(lavori, return_exceptions=True)):
         if isinstance(r, BaseException) or not isinstance(r, dict):
+            senza_credito = senza_credito or "credit balance" in str(r)
             print(f"  {c} {LETTERE[i]}: errore {r!r}", flush=True)
             mancate.append(f"{c} {LETTERE[i]}")
             salva_variante({"chiave": c, "indice": i, "lettera": LETTERE[i], "passata": False, "voce": None,
@@ -743,7 +744,9 @@ def varianti_icone(mete: str = "", quante: int = 4) -> str:
     output_volume.commit()
     riepilogo = (f"Fatto: {len(lavori) - len(mancate)} bozze su {len(lavori)}, costo ${costo:.2f}.\n"
                  f"Il foglio: /output/_icone_varianti/{pdf.name}"
-                 + (f"\nNon riuscite per errore: {', '.join(mancate)}" if mancate else ""))
+                 + (f"\nNon riuscite per errore: {', '.join(mancate)}" if mancate else "")
+                 + ("\nIL CREDITO ANTHROPIC È FINITO: ricaricalo su console.anthropic.com (Plans & Billing) "
+                    "e rilancia." if senza_credito else ""))
     print(riepilogo, flush=True)
     return riepilogo
 
