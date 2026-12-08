@@ -22,7 +22,15 @@ retro l'attacco dell'introduzione, la dedica e le date.
   font, fino a 62 punti; se il nome è lungo va a capo tra le parole, nel punto
   che lascia le righe più equilibrate.
 * **I fondi sono una tavolozza chiusa** (`FONDI` in `src/copertina_pop.py`):
-  toni pieni ma non al neon, che in quadricromia restano loro.
+  dodici colori da manifesto, accesi ma dentro quello che la quadricromia sa
+  stampare. Niente celeste: il disegnatore lo sceglieva pensando al cielo
+  dietro il soggetto, e le copertine venivano tutte uguali. Al disegnatore si
+  dicono anche gli inchiostri che si leggono su ogni fondo.
+* **L'icona si ritaglia sul disegno vero** (le curve comprese, non i loro punti
+  di controllo) e si centra nello spazio tra l'anno e le scritte in basso:
+  conta quello che è disegnato, non il riquadro 200×200.
+* **L'anno chiude il titolo**: è allineato alla fine della riga più lunga. Un
+  nome corto («PARIGI», «ROMA») cresce fino a 84 punti.
 * **Il contrasto si controlla.** Titolo e anno almeno 3:1 sul fondo; le scritte
   piccole prendono un colore che arriva a 4,5:1.
 * **L'icona è fatta di forme, non di SVG libero**: tracciati, cerchi, ellissi,

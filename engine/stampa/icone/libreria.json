@@ -7,9 +7,9 @@
    "Brooklyn"
   ],
   "tratti": "il taxi giallo visto di fronte, con l'insegna TAXI e la fascia a scacchi",
-  "fondo": "#1F6F78",
-  "colore_titolo": "#FFF4E0",
-  "colore_anno": "#F2C230",
+  "fondo": "#1F4E9E",
+  "colore_titolo": "#FFCB05",
+  "colore_anno": "#FFF8EE",
   "forme": [
    {
     "tipo": "rettangolo",
@@ -284,9 +284,9 @@
    "Nara"
   ],
   "tratti": "il cono regolare con la cima innevata a punte e il sole rosso dietro",
-  "fondo": "#9FCFEA",
-  "colore_titolo": "#C8302A",
-  "colore_anno": "#2F4B7C",
+  "fondo": "#FFCB05",
+  "colore_titolo": "#1B2440",
+  "colore_anno": "#B8281F",
   "forme": [
    {
     "tipo": "cerchio",
@@ -320,9 +320,9 @@
    "Porto"
   ],
   "tratti": "la tortina di sfoglia a pieghe con la crema gialla e le macchie bruciate",
-  "fondo": "#2D5AA6",
-  "colore_titolo": "#F7D56C",
-  "colore_anno": "#FFFFFF",
+  "fondo": "#00A19A",
+  "colore_titolo": "#FFF8EE",
+  "colore_anno": "#1B2440",
   "forme": [
    {
     "tipo": "tracciato",

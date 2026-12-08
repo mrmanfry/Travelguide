@@ -26,7 +26,7 @@ import sys
 from datetime import datetime, timezone
 
 from src import config
-from src.copertina_pop import FONDI, TIPI, png_fronte, valida_pop
+from src.copertina_pop import FONDI, INCHIOSTRI, TIPI, abbinamenti, png_fronte, valida_pop
 from src.costs import costo_chiamata
 
 LIBRERIA = config.ENGINE_ROOT / "stampa" / "icone" / "libreria.json"
@@ -61,8 +61,13 @@ def carica_disegnate() -> dict:
 
 
 def icone_complete() -> dict:
-    """La libreria più le icone disegnate per libri passati; a parità di chiave vince la libreria."""
-    return {**carica_disegnate(), **carica_icone()}
+    """La libreria più le icone disegnate per libri passati; a parità di chiave vince la libreria.
+
+    Solo quelle che passano la validazione di oggi: un'icona disegnata con un
+    fondo che la tavolozza non ha più si ridisegna, non si stampa.
+    """
+    tutte = {**carica_disegnate(), **carica_icone()}
+    return {k: v for k, v in tutte.items() if not valida_pop(componi(v, "Prova"))}
 
 
 def _registra(chiave: str, voce: dict, png: bytes | None) -> None:
@@ -184,9 +189,10 @@ REGOLE = """Le regole del disegno:
 - Un soggetto solo, mai un collage.
 
 I colori della copertina:
-- "fondo": uno di questi, per nome: """ + ", ".join(f"{k} ({v})" for k, v in FONDI.items()) + """. Sceglilo perché l'icona ci si stacchi sopra e perché si accordi al luogo.
-- "colore_titolo": il colore del nome del luogo, grande in alto: deve leggersi benissimo sul fondo (contrasto almeno 3:1: crema su petrolio, rosso scuro su cielo, giallo su blu). Spesso è uno dei colori dell'icona: lega titolo e disegno.
-- "colore_anno": un secondo colore, per l'anno sotto il titolo; anche lui ben leggibile sul fondo."""
+- "fondo": uno di questi, per nome: """ + ", ".join(f"{k} ({v})" for k, v in FONDI.items()) + """. È il colore di un manifesto pop, non il cielo dietro il soggetto: pieno e acceso, scelto perché l'icona ci salti fuori sopra e perché metta allegria. Un'icona gialla sta bene sul cobalto o sul viola, una scura sul giallo, sul lime o sul corallo.
+- "colore_titolo": il colore del nome del luogo, grande in alto: deve leggersi benissimo sul fondo (contrasto almeno 3:1). Per ogni fondo, questi si leggono: """ + "; ".join(
+    f"{f}: " + ", ".join(f"{n} ({INCHIOSTRI[n]})" for n in ns) for f, ns in abbinamenti().items()) + """. Puoi usare anche un colore dell'icona, se si legge altrettanto bene: lega titolo e disegno.
+- "colore_anno": un secondo colore, per l'anno sotto il titolo, diverso dal titolo e anche lui ben leggibile sul fondo."""
 
 
 def _esempi(libreria: dict) -> str:

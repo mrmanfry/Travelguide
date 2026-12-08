@@ -151,7 +151,7 @@ def _forma(tipo, colore, n=(), d="", testo=""):
 
 
 GONDOLA = {"nessuno": False, "nome": "La gondola", "luoghi": ["Venezia", "Veneto"], "tratti": "lo scafo nero ricurvo",
-           "titolo": "Venezia", "fondo": "corallo", "colore_titolo": "#FFF8EE", "colore_anno": "#1F2A44",
+           "titolo": "Venezia", "fondo": "rosso", "colore_titolo": "#FFF8EE", "colore_anno": "#1F2A44",
            "forme": [_forma("tracciato", "#1E1A16", d="M20,140 Q100,175 185,120 L180,135 Q100,190 25,150 Z"),
                      _forma("rettangolo", "#C8372D", (90, 120, 30, 16, 4)),
                      _forma("linea", "#1E1A16", (150, 60, 120, 150, 4)),
@@ -169,7 +169,7 @@ def test_icona_disegnata_al_volo(uscita):
     ])
     ven = _brief("Venezia", "ven")
     p = sc.prepara_copertina(ven, {"capitoli": []}, client=client)
-    assert p and p["stile"] == "pop" and p["titolo"] == "Venezia" and p["fondo"] == cp.FONDI["corallo"]
+    assert p and p["stile"] == "pop" and p["titolo"] == "Venezia" and p["fondo"] == cp.FONDI["rosso"]
     d = json.loads(sc.file_copertina("ven").read_text())
     assert d["scelta"]["icona"] == "la_gondola" and len(d["disegno"]["giri"]) == 3
     assert (uscita / "_copertine" / "icona_la_gondola.png").exists()
@@ -202,3 +202,26 @@ def test_stile_illustrato_dalla_configurazione(uscita, monkeypatch):
     monkeypatch.setattr(config, "COPERTINA_STILE", "illustrata")
     p = sc.prepara_copertina(_brief("Lisbona", "lis"), {"capitoli": []})
     assert p and p.get("stile") is None and p["sagome"]
+
+
+def test_ogni_fondo_ha_un_titolo_che_si_legge():
+    for fondo, inchiostri in cp.abbinamenti().items():
+        assert inchiostri, fondo
+        p = {"fondo": cp.FONDI[fondo], "colore_titolo": cp.INCHIOSTRI[inchiostri[0]],
+             "colore_anno": cp.INCHIOSTRI[inchiostri[-1]]}
+        assert cp.contrasto(cp.colore_testo(p), p["fondo"]) >= 4.0, fondo   # 4,5 dove si può; il rosso pieno arriva a 4,1
+
+
+def test_icone_con_un_fondo_che_non_ce_piu_si_ridisegnano(uscita):
+    vecchia = {**ic.carica_icone()["fuji"], "nome": "La Tour Eiffel", "luoghi": ["Parigi"], "fondo": "#9FCFEA"}
+    ic._registra("la_tour_eiffel", vecchia, None)
+    assert "la_tour_eiffel" in ic.carica_disegnate() and "la_tour_eiffel" not in ic.icone_complete()
+
+
+def test_il_riquadro_e_quello_del_disegno_non_dei_punti_di_controllo():
+    arco = [{"tipo": "tracciato", "colore": "#111111", "d": "M10,100 Q100,0 190,100 Z"}]
+    x0, y0, x1, y1 = cp.riquadro_icona(arco)
+    assert (x0, x1, y1) == (10, 190, 100) and 49 <= y0 <= 51     # la curva arriva a 50, il controllo è a 0
+    assert cp.riquadro_icona([{"tipo": "cerchio", "colore": "#111111", "n": [100, 150, 20]}]) == (80, 130, 120, 170)
+    fuji = cp.riquadro_icona(ic.carica_icone()["fuji"]["forme"])
+    assert fuji[0] == 14 and fuji[2] == 186 and fuji[1] == 36 and fuji[3] == 170

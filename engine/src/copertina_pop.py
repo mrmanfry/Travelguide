@@ -48,23 +48,26 @@ from src import config
 from src.copertina import ABBONDANZA_MM, DORSO_MIN_TESTO_MM, PAGINA_MM, _attacco, _date
 from src.pdf import STAMPA_DIR, _elenco_nomi, titolo_libro
 
-# La tavolozza dei fondi. Toni pieni ma non accesi: tengono in quadricromia.
+# La tavolozza dei fondi: colori da manifesto, pieni e accesi, scelti dentro
+# quello che la quadricromia sa stampare (niente RGB al neon, che in stampa si
+# spegne). Niente celeste: è il colore che il disegnatore sceglie pensando al
+# cielo dietro il soggetto, e le copertine finivano tutte uguali.
 FONDI = {
-    "petrolio": "#1F6F78",
-    "blu": "#2D5AA6",
-    "notte": "#1F2A44",
-    "cielo": "#9FCFEA",
-    "bosco": "#2F5D4E",
-    "salvia": "#9DB59A",
-    "terracotta": "#B4522F",
-    "rosso": "#C8372D",
-    "corallo": "#E0684B",
-    "rosa": "#EFA8A0",
-    "ocra": "#D9A441",
-    "giallo": "#F2C230",
-    "lavanda": "#B7A8D9",
-    "crema": "#F3E6CF",
+    "rosso": "#E63329",
+    "corallo": "#F26A55",
+    "arancio": "#F47B20",
+    "giallo": "#FFCB05",
+    "lime": "#A6CE39",
+    "verde": "#11804A",
+    "turchese": "#00A19A",
+    "petrolio": "#0F6E76",
+    "cobalto": "#1F4E9E",
+    "viola": "#6B3FA0",
+    "rosa": "#EC5A9A",
+    "notte": "#1B2440",
 }
+# I colori per il titolo e l'anno che il disegnatore può proporre, coi fondi su cui si leggono.
+INCHIOSTRI = {"crema": "#FFF8EE", "giallo": "#FFCB05", "notte": "#1B2440", "rosso scuro": "#B8281F"}
 CARTA = "#FFF8EE"
 INCHIOSTRO = "#1E1A16"
 
@@ -81,7 +84,9 @@ LARGHEZZA_TITOLO = PAGINA_MM[0] - 2 * MARGINE
 INTERLINEA_TITOLO = 0.92
 SPAZIATURA_TITOLO = -0.01            # em, tra le lettere
 SPAZIO_PAROLE = 0.16                 # em in più tra le parole: lo spazio di Archivo Black è stretto
-CORPO_MAX = {1: 62.0, 2: 54.0, 3: 46.0}
+CORPO_MAX = {1: 84.0, 2: 54.0, 3: 46.0}   # una riga: anche un nome corto («ROMA») è un manifesto
+LARGHEZZA_ICONA = 104.0             # mm, al massimo
+ALTEZZA_ICONA = 116.0
 CORPO_ANNO = 28.0
 FONT_TITOLO = STAMPA_DIR / "fonts" / "Archivo-Black.ttf"
 
@@ -102,12 +107,20 @@ def contrasto(a: str, b: str) -> float:
     return (chiaro + 0.05) / (scuro + 0.05)
 
 
+def abbinamenti() -> dict[str, list[str]]:
+    """Per ogni fondo, gli inchiostri che ci si leggono sopra come titolo (contrasto almeno 3)."""
+    return {nome: [n for n, c in INCHIOSTRI.items() if contrasto(c, fondo) >= 3.0]
+            for nome, fondo in FONDI.items()}
+
+
 def colore_testo(p: dict) -> str:
-    """Il colore delle scritte piccole: quello del titolo o dell'anno se si legge, se no carta o inchiostro."""
+    """Il colore delle scritte piccole: quello del titolo o dell'anno se si legge (4,5:1),
+    se no il più leggibile tra titolo, anno, carta e inchiostro (sul rosso pieno
+    niente arriva a 4,5: la crema si ferma a 4,1, e si legge bene lo stesso)."""
     for c in (p["colore_titolo"], p["colore_anno"]):
         if contrasto(c, p["fondo"]) >= 4.5:
             return c
-    return max((CARTA, INCHIOSTRO), key=lambda c: contrasto(c, p["fondo"]))
+    return max((p["colore_titolo"], p["colore_anno"], CARTA, INCHIOSTRO), key=lambda c: contrasto(c, p["fondo"]))
 
 
 # ---------------------------------------------------------------- validazione
@@ -217,6 +230,98 @@ def icona_svg(forme: list[dict]) -> str:
     return "".join(parti)
 
 
+def _punti_tracciato(d: str) -> list[tuple[float, float]]:
+    """I punti per cui passa davvero un tracciato, curve comprese (campionate):
+    i punti di controllo di una curva stanno fuori dal disegno, e non contano."""
+    pezzi = re.findall(r"[MLCSQZ]|-?\d+(?:\.\d+)?", d)
+    punti, i, cmd = [], 0, None
+    x = y = inizio_x = inizio_y = 0.0
+    ultimo_c2 = None
+
+    def numeri(k):
+        nonlocal i
+        valori = [float(v) for v in pezzi[i:i + k]]
+        if len(valori) < k or any(v in "MLCSQZ" for v in pezzi[i:i + k]):
+            raise ValueError("tracciato corto")
+        i += k
+        return valori
+
+    def campiona(f):
+        punti.extend(f(t / 16) for t in range(1, 17))
+
+    while i < len(pezzi):
+        if pezzi[i] in "MLCSQZ":
+            cmd, i = pezzi[i], i + 1
+            if cmd == "Z":
+                x, y, ultimo_c2 = inizio_x, inizio_y, None
+                continue
+        if cmd in ("M", "L"):
+            x, y = numeri(2)
+            if cmd == "M":
+                inizio_x, inizio_y, cmd = x, y, "L"
+            punti.append((x, y))
+            ultimo_c2 = None
+        elif cmd == "Q":
+            cx, cy, ex, ey = numeri(4)
+            x0, y0 = x, y
+            campiona(lambda t: ((1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * ex,
+                                (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * ey))
+            x, y, ultimo_c2 = ex, ey, None
+        elif cmd in ("C", "S"):
+            if cmd == "C":
+                c1x, c1y, c2x, c2y, ex, ey = numeri(6)
+            else:
+                c2x, c2y, ex, ey = numeri(4)
+                c1x, c1y = (2 * x - ultimo_c2[0], 2 * y - ultimo_c2[1]) if ultimo_c2 else (x, y)
+            x0, y0 = x, y
+            campiona(lambda t: ((1 - t) ** 3 * x0 + 3 * (1 - t) ** 2 * t * c1x + 3 * (1 - t) * t * t * c2x + t ** 3 * ex,
+                                (1 - t) ** 3 * y0 + 3 * (1 - t) ** 2 * t * c1y + 3 * (1 - t) * t * t * c2y + t ** 3 * ey))
+            x, y, ultimo_c2 = ex, ey, (c2x, c2y)
+        else:
+            raise ValueError("tracciato senza comando")
+    return punti
+
+
+def riquadro_icona(forme: list[dict]) -> tuple[float, float, float, float]:
+    """Il rettangolo che contiene davvero il disegno (x0, y0, x1, y1), dentro il 200×200.
+
+    Il disegnatore può lasciare spazio vuoto nel suo riquadro (una torre tutta in
+    basso): la copertina impagina il disegno, non il riquadro."""
+    xs, ys = [], []
+    for f in forme:
+        tipo, n = f["tipo"], [float(v) for v in f.get("n") or []]
+        if tipo == "tracciato":
+            try:
+                punti = _punti_tracciato(f["d"])
+            except (ValueError, TypeError):
+                numeri = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", f["d"])]
+                punti = list(zip(numeri[0::2], numeri[1::2]))
+            xs += [p[0] for p in punti]
+            ys += [p[1] for p in punti]
+        elif tipo == "cerchio":
+            xs += [n[0] - n[2], n[0] + n[2]]
+            ys += [n[1] - n[2], n[1] + n[2]]
+        elif tipo == "ellisse":
+            xs += [n[0] - n[2], n[0] + n[2]]
+            ys += [n[1] - n[3], n[1] + n[3]]
+        elif tipo == "rettangolo":
+            xs += [n[0], n[0] + n[2]]
+            ys += [n[1], n[1] + n[3]]
+        elif tipo == "linea":
+            m = n[4] / 2
+            xs += [min(n[0], n[2]) - m, max(n[0], n[2]) + m]
+            ys += [min(n[1], n[3]) - m, max(n[1], n[3]) + m]
+        elif tipo == "testo":
+            mezza = len(f.get("testo", "")) * n[2] * 0.4
+            xs += [n[0] - mezza, n[0] + mezza]
+            ys += [n[1] - n[2] * 0.75, n[1]]
+    if not xs:
+        return 0.0, 0.0, 200.0, 200.0
+    x0, x1 = max(-2.0, min(xs)), min(202.0, max(xs))
+    y0, y1 = max(-2.0, min(ys)), min(202.0, max(ys))
+    return x0, y0, max(x1, x0 + 1), max(y1, y0 + 1)
+
+
 # ---------------------------------------------------------------- il titolo
 
 def _maiuscolo(testo: str) -> str:
@@ -301,11 +406,20 @@ def costruisci_html(brief: Brief, libro: dict, dorso_mm: float, progetto: dict,
     titolo_top = ab + 16.0
     titolo_h = len(righe) * corpo * INTERLINEA_TITOLO * PT
     anno_top = titolo_top + titolo_h + 2.5
+    # L'anno chiude il titolo a destra: sotto la fine della riga più lunga, non al margine.
+    titolo_largo = min(LARGHEZZA_TITOLO, max(larghezza_em(r) for r in righe) * corpo * PT)
     sotto = anno_top + CORPO_ANNO * PT + 6.0 if anno else titolo_top + titolo_h + 8.0
     fondo_icona = ab + ph - 22.0
-    lato = min(118.0, fondo_icona - sotto)
-    icona_x = fx + (pw - lato) / 2
-    icona_y = sotto + (fondo_icona - sotto - lato) / 2
+    # L'icona: il disegno vero, ritagliato con un filo d'aria, il più grande che
+    # sta nei limiti, al centro dello spazio tra l'anno e le scritte in basso.
+    x0, y0, x1, y1 = riquadro_icona(progetto["forme"])
+    x0, y0, x1, y1 = x0 - 2, y0 - 2, x1 + 2, y1 + 2
+    spazio = fondo_icona - sotto
+    k = min(LARGHEZZA_ICONA / (x1 - x0), ALTEZZA_ICONA / (y1 - y0), spazio / (y1 - y0))
+    icona_w, icona_h = (x1 - x0) * k, (y1 - y0) * k
+    icona_x = fx + (pw - icona_w) / 2
+    icona_y = sotto + (spazio - icona_h) / 2
+    vista = f"{_n(x0)} {_n(y0)} {_n(x1 - x0)} {_n(y1 - y0)}"
 
     nomi = _elenco_nomi(brief.viaggiatori.nomi)
     date = _date(brief)
@@ -349,10 +463,10 @@ p {{ margin: 0; text-indent: 0; }}
           margin: 0; color: {c_titolo}; font-family: "Archivo pesante", sans-serif; font-weight: 900;
           font-size: {corpo:.2f}pt; line-height: {INTERLINEA_TITOLO}; letter-spacing: {SPAZIATURA_TITOLO}em;
           word-spacing: {SPAZIO_PAROLE}em; white-space: nowrap; hyphens: none; text-align: left;{' visibility: hidden;' if coperto else ''} }}
-.anno {{ position: absolute; left: {fx + MARGINE:.3f}mm; top: {anno_top:.3f}mm; width: {LARGHEZZA_TITOLO:.3f}mm;
+.anno {{ position: absolute; left: {fx + MARGINE:.3f}mm; top: {anno_top:.3f}mm; width: {titolo_largo:.3f}mm;
         text-align: right; color: {c_anno}; font-family: "Archivo pesante", sans-serif; font-weight: 800;
         font-size: {CORPO_ANNO}pt; line-height: 1; }}
-.icona {{ position: absolute; left: {icona_x:.3f}mm; top: {icona_y:.3f}mm; width: {lato:.3f}mm; height: {lato:.3f}mm; }}
+.icona {{ position: absolute; left: {icona_x:.3f}mm; top: {icona_y:.3f}mm; width: {icona_w:.3f}mm; height: {icona_h:.3f}mm; }}
 .piede {{ position: absolute; left: {fx + MARGINE:.3f}mm; top: {ab + ph - 16:.3f}mm; width: {LARGHEZZA_TITOLO:.3f}mm;
          display: flex; justify-content: space-between; align-items: baseline; }}
 .per {{ font-family: "Archivo libro", sans-serif; font-weight: 500; font-size: 8.5pt; letter-spacing: 0.06em; }}
@@ -375,7 +489,7 @@ p {{ margin: 0; text-indent: 0; }}
 <div class="fondo"></div>
 <p class="titolo">{titolo_html}</p>
 {f'<p class="anno">{anno}</p>' if anno else ''}
-<svg class="icona" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">{icona_svg(progetto["forme"])}</svg>
+<svg class="icona" xmlns="http://www.w3.org/2000/svg" viewBox="{vista}">{icona_svg(progetto["forme"])}</svg>
 <div class="piede">
   <span class="per">{html.escape("per " + nomi) if nomi else ""}</span>
   <span class="marchio">{html.escape(config.MARCHIO)}</span>
