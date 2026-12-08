@@ -541,8 +541,7 @@ def _pagina_viaggio(viaggio: dict) -> str:
 
 GIORNI_SETTIMANA = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
 DIARIO_MAX_GIORNI = 21  # oltre, il diario diventerebbe più spesso del libro
-SPUNTI_DIARIO = ("Il posto del giorno", "A tavola", "Da ricordare")
-RIGHE_PER_SPUNTO = 5
+RIGHE_DIARIO = 16  # righe libere per giorno: un quaderno, non un modulo da compilare
 
 
 def giorni_del_diario(brief: Brief) -> list[tuple[str, str]]:
@@ -579,26 +578,25 @@ def giorni_del_diario(brief: Brief) -> list[tuple[str, str]]:
 def _diario(brief: Brief) -> str:
     """«Le vostre pagine»: una pagina per giorno, da scrivere a mano, e due per i ricordi.
 
-    È il libro che diventa il ricordo del viaggio, come promette il sito: chi
-    lo porta in viaggio ci annota il posto del giorno, la tavola, la cosa da non
-    dimenticare. Non costa niente in scrittura: si costruisce dalle date.
+    È il libro che diventa il ricordo del viaggio, come promette il sito. Solo
+    la data, il luogo e righe libere: la prima versione aveva tre spazi con il
+    titolo per ogni giorno (il posto, la tavola, da ricordare) ed era un modulo
+    da compilare, non un diario. Non costa niente in scrittura: si costruisce
+    dalle date.
     """
     giorni = giorni_del_diario(brief)
     if not giorni:
         return ""
-    righe = '<div class="riga"></div>' * RIGHE_PER_SPUNTO
-    spunti = "".join(f'<div class="spunto"><p class="spunto-titolo">{html.escape(s)}</p>{righe}</div>'
-                     for s in SPUNTI_DIARIO)
+    righe = '<div class="righe">' + '<div class="riga"></div>' * RIGHE_DIARIO + "</div>"
     pagine = "".join(
         '<section class="diario-giorno">'
         f'<p class="diario-data">{html.escape(intestazione)}</p>'
         + (f'<p class="diario-dove">{html.escape(dove)}</p>' if dove else "")
-        + spunti + "</section>"
+        + righe + "</section>"
         for intestazione, dove in giorni
     )
     ricordi = "".join(
-        f'<section class="diario-ricordi"><p class="spunto-titolo">{html.escape(t)}</p>'
-        '<div class="cornice-ricordi"></div></section>'
+        f'<section class="diario-ricordi"><p class="didascalia">{html.escape(t)}</p></section>'
         for t in ("Biglietti, scontrini, fotografie", "Quello che non ci stava")
     )
     return (

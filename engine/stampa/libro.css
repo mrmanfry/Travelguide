@@ -470,16 +470,13 @@ h2.sezione .romano::after {
   text-indent: 0; margin: 0 0 1mm;
 }
 .diario-dove { font-style: italic; color: var(--grigio); text-indent: 0; margin: 0; }
-.spunto { margin: 7mm 0 0; break-inside: avoid; }
-.spunto-titolo {
-  font-family: "Archivo libro", sans-serif; font-size: 7pt;
-  letter-spacing: 0.18em; text-transform: uppercase; color: var(--grigio-2);
-  text-indent: 0; margin: 0 0 1mm;
-}
-.riga { height: 8.5mm; border-bottom: 0.5pt solid var(--filetto); }
-.cornice-ricordi {
-  height: 150mm; margin-top: 4mm;
-  border: 0.6pt dashed var(--filetto); border-radius: 2mm;
+.righe { margin-top: 7mm; }
+.riga { height: 9mm; border-bottom: 0.4pt solid var(--filetto); }
+/* Le pagine dei ricordi: bianche, con una didascalia discreta in fondo. */
+.diario-ricordi { padding-top: 166mm; }
+.diario-ricordi .didascalia {
+  font-style: italic; font-size: 9pt; color: var(--grigio-2);
+  text-indent: 0; margin: 0; text-align: center;
 }
 .indice .numero--diario { color: var(--grigio-2); }
 
