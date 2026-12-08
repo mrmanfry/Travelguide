@@ -207,17 +207,25 @@ Scegli:
 Rispondi SOLO con JSON: {{"icona": "...", "titolo": "..."}}"""
 
 
+def primo_json(testo: str) -> dict | None:
+    """Il primo oggetto JSON di una risposta, anche se dopo il modello ha scritto altro."""
+    inizio = testo.find("{")
+    if inizio < 0:
+        return None
+    try:
+        dati, _ = json.JSONDecoder().raw_decode(testo[inizio:])
+    except ValueError:
+        return None
+    return dati if isinstance(dati, dict) else None
+
+
 def scelta_del_modello(client, brief, libro: dict, icone: dict) -> tuple[dict | None, float]:
     """{"icona": chiave o None, "titolo"}; None se la risposta non si può usare."""
     response = client.messages.create(model=MODELLO, max_tokens=4000, output_config={"effort": "low"},
                                       messages=[{"role": "user", "content": _istruzioni_scelta(brief, libro, icone)}])
     costo = costo_chiamata(MODELLO, response.usage.model_dump()).get("costo_usd") or 0.0
-    testo = "".join(b.text for b in response.content if b.type == "text")
-    inizio, fine = testo.find("{"), testo.rfind("}")
-    if inizio < 0 or fine < inizio:
-        return None, costo
-    s = json.loads(testo[inizio:fine + 1])
-    if "icona" not in s:
+    s = primo_json("".join(b.text for b in response.content if b.type == "text"))
+    if not s or "icona" not in s:
         return None, costo
     icona, titolo = s.get("icona"), str(s.get("titolo") or "").strip()
     if icona is None:

@@ -233,15 +233,24 @@ Se è un luogo preciso, scrivi in "dove" le città o località dove si trova, in
 Rispondi SOLO con JSON: {{"dove": [...]}}"""
 
 
+SCHEMA_DOVE = {"type": "object", "additionalProperties": False, "required": ["dove"],
+               "properties": {"dove": {"type": "array", "items": {"type": "string"}}}}
+
+
 def dove_di(client, voce: dict) -> list[str]:
-    """Per le bozze disegnate prima che esistesse «dove»: lo chiede a Sonnet."""
-    response = client.messages.create(model=ic.MODELLO, max_tokens=2000, output_config={"effort": "low"},
-                                      messages=[{"role": "user", "content": DOVE.format(
-                                          nome=voce.get("nome", ""), tratti=voce.get("tratti", ""))}])
-    testo = "".join(b.text for b in response.content if b.type == "text")
-    inizio, fine = testo.find("{"), testo.rfind("}")
-    dati = json.loads(testo[inizio:fine + 1]) if 0 <= inizio < fine else {}
-    return [str(d).strip() for d in dati.get("dove") or [] if str(d).strip()]
+    """Per le bozze disegnate prima che esistesse «dove»: lo chiede a Sonnet.
+
+    Se la risposta non si legge, si ferma: trattare un monumento come un'icona
+    «che vale ovunque» la metterebbe su viaggi che non ci passano."""
+    for _ in range(2):
+        response = client.messages.create(
+            model=ic.MODELLO, max_tokens=2000,
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA_DOVE}},
+            messages=[{"role": "user", "content": DOVE.format(nome=voce.get("nome", ""), tratti=voce.get("tratti", ""))}])
+        dati = ic.primo_json("".join(b.text for b in response.content if b.type == "text"))
+        if dati is not None and isinstance(dati.get("dove"), list):
+            return [str(d).strip() for d in dati["dove"] if str(d).strip()]
+    raise ValueError(f"Non riesco a capire dove sta «{voce.get('nome')}»: rilancia l'approvazione.")
 
 
 def approva(scelte: dict[str, str], client=None) -> list[dict]:

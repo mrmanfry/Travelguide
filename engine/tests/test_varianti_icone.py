@@ -156,3 +156,12 @@ def test_indicazione_di_chi_sceglie(uscita):
     prompt = client.flussi[0]["messages"][0]["content"]
     assert "chi sceglie le copertine chiede: la paella, senza bandiera" in prompt
     assert "TUK TUK sul tuk-tuk" in ic.REGOLE and "BANK" in ic.REGOLE
+
+
+def test_dove_anche_se_sonnet_scrive_altro_dopo_il_json():
+    client = ClientFinto(['{"dove": ["Cordova", "Córdoba"]}\n\nNota: {la Mezquita} è a Cordova.'])
+    assert vi.dove_di(client, {"nome": "La Mezquita"}) == ["Cordova", "Córdoba"]
+    assert client.domande[0]["output_config"]["format"]["schema"] is vi.SCHEMA_DOVE
+    with pytest.raises(ValueError):
+        vi.dove_di(ClientFinto(["non lo so", "boh"]), {"nome": "?"})
+    assert ic.primo_json('{"icona": "fuji", "titolo": "Giappone"} e poi {altro}') == {"icona": "fuji", "titolo": "Giappone"}
