@@ -191,7 +191,7 @@ REGOLE = """Le regole del disegno:
 I colori della copertina:
 - "fondo": uno di questi, per nome: """ + ", ".join(f"{k} ({v})" for k, v in FONDI.items()) + """. È il colore di un manifesto pop, non il cielo dietro il soggetto: pieno e acceso, scelto perché l'icona ci salti fuori sopra e perché metta allegria. Un'icona gialla sta bene sul cobalto o sul viola, una scura sul giallo, sul lime o sul corallo.
 - "colore_titolo": il colore del nome del luogo, grande in alto: deve leggersi benissimo sul fondo (contrasto almeno 3:1). Per ogni fondo, questi si leggono: """ + "; ".join(
-    f"{f}: " + ", ".join(f"{n} ({INCHIOSTRI[n]})" for n in ns) for f, ns in abbinamenti().items()) + """. Puoi usare anche un colore dell'icona, se si legge altrettanto bene: lega titolo e disegno. Se un colore dell'icona è vicino a quello del titolo (due gialli, due rossi), usa esattamente lo stesso: due toni quasi uguali sembrano uno sbaglio.
+    f"{f}: " + ", ".join(f"{n} ({INCHIOSTRI[n]})" for n in ns) for f, ns in abbinamenti().items()) + """. Puoi usare anche un colore dell'icona, se si legge altrettanto bene: lega titolo e disegno. Il titolo resta di un colore pieno e deciso: se un colore dell'icona gli è vicino ma non uguale (due gialli, due rossi), cambia quello dell'icona, non il titolo.
 - "colore_anno": un secondo colore, per l'anno sotto il titolo, diverso dal titolo e anche lui ben leggibile sul fondo."""
 
 

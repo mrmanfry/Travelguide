@@ -88,7 +88,9 @@ EFFORT_COPERTINA = "high"
 COPERTINA_GIRI = 3
 COPERTINA_VOTO_MIN = 8
 # Quando un'icona passa ma il critico elenca difetti: quanti giri per correggerli.
-COPERTINA_RIFINITURE = 1
+# Zero: provato sulla Tour Eiffel, le rifiniture inseguivano i ritocchi del
+# critico, ridisegnavano da capo e venivano più brutte della prima versione.
+COPERTINA_RIFINITURE = 0
 # Lo stile della copertina dei libri nuovi: "pop" (il manifesto: colore pieno,
 # luogo in grande, un'icona) oppure "illustrata" (cielo e sagoma in controluce).
 # I libri già fatti tengono la loro: lo stile è scritto nel loro copertina.json.

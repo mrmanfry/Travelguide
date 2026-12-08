@@ -232,7 +232,8 @@ def _giudizio(voto, problemi=()):
 
 
 @pytest.mark.parametrize("voto_rifinitura, tenuta", [(9, 2), (8, 2), (7, 1)])
-def test_passa_con_difetti_un_giro_di_rifinitura(uscita, voto_rifinitura, tenuta):
+def test_passa_con_difetti_un_giro_di_rifinitura(uscita, monkeypatch, voto_rifinitura, tenuta):
+    monkeypatch.setattr(config, "COPERTINA_RIFINITURE", 1)     # spenta di solito: qui si prova che funziona
     seconda = {**GONDOLA, "fondo": "cobalto", "colore_titolo": "#FFCB05", "colore_anno": "#FFF8EE"}
     client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
         GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8, ["la prua è corta"]),   # passa, con difetti
@@ -262,3 +263,10 @@ def test_ridisegna_anche_se_c_e_gia(uscita):
     assert p["fondo"] == cp.FONDI["rosso"] and not client.domande            # nessuna scelta: dritto al disegno
     assert list(ic.carica_disegnate()) == ["la_gondola"]                     # ha preso il posto della vecchia
     assert ic.carica_disegnate()["la_gondola"]["fondo"] == cp.FONDI["rosso"]
+
+
+def test_di_solito_niente_rifinitura(uscita):
+    client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
+        GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8, ["la prua è corta"])])
+    assert sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
+    assert len(client.flussi) == 3                              # passa al primo giro, e resta quella
