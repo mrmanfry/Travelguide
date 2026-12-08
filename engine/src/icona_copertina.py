@@ -67,11 +67,13 @@ def icone_complete() -> dict:
     fondo che la tavolozza non ha più si ridisegna, non si stampa.
     """
     libreria = carica_icone()
-    # Prima la libreria, e un'icona disegnata con lo stesso soggetto di una
-    # della libreria non si offre: vince quella scelta a mano.
+    # Prima la libreria, poi le icone scelte a mano tra le varianti
+    # (src/varianti_icone.py), poi le altre disegnate al volo. Un'icona
+    # disegnata con lo stesso soggetto di una della libreria non si offre.
     nomi = {_nome(v) for v in libreria.values()}
     disegnate = {k: v for k, v in carica_disegnate().items() if k not in libreria and _nome(v) not in nomi}
-    tutte = {**libreria, **disegnate}
+    approvate = {k: v for k, v in disegnate.items() if v.get("approvata")}
+    tutte = {**libreria, **approvate, **{k: v for k, v in disegnate.items() if k not in approvate}}
     return {k: v for k, v in tutte.items() if not valida_pop(componi(v, "Prova"))}
 
 
@@ -118,8 +120,9 @@ def scelta_del_motore(brief, icone: dict) -> dict | None:
 def _istruzioni_scelta(brief, libro: dict, icone: dict) -> str:
     from src.copertina import _attacco
 
+    a_mano = set(carica_icone()) | {k for k, v in icone.items() if v.get("approvata")}
     voci = "\n".join(f'- "{k}": {v["nome"]} (luoghi: {", ".join(v.get("luoghi") or [])}; {v.get("tratti", "")})'
-                     for k, v in icone.items())
+                     + (" [scelta a mano]" if k in a_mano else "") for k, v in icone.items())
     quando = f"dal {brief.date.inizio} al {brief.date.fine}" if brief.date.inizio else "date non note"
     return f"""Scegli l'icona della copertina di una guida di viaggio scritta per un viaggio preciso. La copertina è un manifesto: un colore pieno, il nome del luogo in grande, un'icona al centro.
 
@@ -130,7 +133,7 @@ Le icone disponibili (già disegnate):
 {voci}
 
 Scegli:
-- "icona": la chiave dell'icona che un lettore associa subito a QUESTO viaggio; null se nessuna è di questo viaggio. Mai un'icona di un altro paese, e mai quella di un posto che nel viaggio è solo di passaggio.
+- "icona": la chiave dell'icona che un lettore associa subito a QUESTO viaggio; null se nessuna è di questo viaggio. Mai un'icona di un altro paese, e mai quella di un posto che nel viaggio è solo di passaggio. Se più icone vanno bene, preferisci quelle [scelta a mano].
 - "titolo": il luogo del viaggio come lo dice un lettore italiano, al massimo tre parole (il paese per un viaggio in più città, la città per un viaggio in una città sola).
 
 Rispondi SOLO con JSON: {{"icona": "...", "titolo": "..."}}"""
@@ -211,7 +214,7 @@ def _esempi(libreria: dict) -> str:
                      for v in list(libreria.values())[:3])
 
 
-def _istruzioni(brief, libro: dict, libreria: dict) -> str:
+def _istruzioni(brief, libro: dict, libreria: dict, indicazione: str = "") -> str:
     from src.copertina import _attacco
 
     quando = f"dal {brief.date.inizio} al {brief.date.fine}" if brief.date.inizio else "date non note"
@@ -225,7 +228,9 @@ L'attacco del libro: «{_attacco(libro, parole=80)}»
 Tre icone della libreria, approvate, come esempio di misura, densità e stile (i colori sono in #rrggbb; tu per il fondo scrivi il nome):
 {_esempi(libreria)}
 
-Scegli il soggetto: l'oggetto o il simbolo che un lettore italiano associa subito a questo viaggio e che si riconosce anche disegnato con poche forme: un monumento (la Tour Eiffel), un mezzo (il taxi giallo, il tram di Lisbona), un cibo o un oggetto tipico (il pastel de nata, la gondola, il bretzel). Preferisci un soggetto che sta bene da solo al centro di una copertina e che metta allegria. Se il viaggio non ha nessun simbolo, metti "nessuno": true e lascia vuoti gli altri campi.
+Scegli il soggetto: l'oggetto o il simbolo che un lettore italiano associa subito a questo viaggio e che si riconosce anche disegnato con poche forme: un monumento (la Tour Eiffel), un mezzo (il taxi giallo, il tram di Lisbona), un cibo o un oggetto tipico (il pastel de nata, la gondola, il bretzel). Preferisci un soggetto che sta bene da solo al centro di una copertina e che metta allegria. Se il viaggio non ha nessun simbolo, metti "nessuno": true e lascia vuoti gli altri campi.{f'''
+
+Per questa copertina in particolare: {indicazione}''' if indicazione else ''}
 
 Ragiona prima sulla forma vera: le parti, le proporzioni, cosa la distingue da un oggetto qualsiasi. Poi traccia le coordinate.
 
@@ -268,13 +273,15 @@ def _voce(dati: dict) -> dict:
             "forme": [_forma_pulita(f) for f in dati.get("forme") or []]}
 
 
-def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None) -> dict:
-    """Disegna, giudica, ridisegna. Ritorna {voce, titolo, png, giri, costo_usd};
-    voce è None se il viaggio non ha un simbolo o se nessun disegno ha passato il giudice."""
+def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None, indicazione: str = "") -> dict:
+    """Disegna, giudica, ridisegna. Ritorna {voce, titolo, png, giri, costo_usd, ultima};
+    voce è None se il viaggio non ha un simbolo o se nessun disegno ha passato il giudice.
+    `ultima` è l'ultimo disegno valido, anche bocciato ({voce, titolo, png}): per
+    farlo vedere a chi sceglie a mano. `indicazione` orienta la scelta del soggetto."""
     from src.disegno_copertina import SCHEMA_CIECO, SCHEMA_GIUDIZIO, _chiama, _immagine
 
-    messaggi = [{"role": "user", "content": _istruzioni(brief, libro, libreria)}]
-    costo, giri, migliore, rifiniture = 0.0, [], None, 0
+    messaggi = [{"role": "user", "content": _istruzioni(brief, libro, libreria, indicazione)}]
+    costo, giri, migliore, rifiniture, ultima = 0.0, [], None, 0, None
     for giro in range(1, config.COPERTINA_GIRI + 1):
         _avanza(f"Icona al volo, giro {giro}: il disegnatore sta disegnando (qualche minuto)…")
         risposta, dati, c = _chiama(client, messaggi, SCHEMA_ICONA, 32000)
@@ -282,7 +289,8 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
         messaggi.append({"role": "assistant", "content": risposta.content})
         if dati.get("nessuno"):
             print(f"Icona al volo: il viaggio non ha un simbolo da disegnare ({dati.get('tratti') or ''}).")
-            return {"voce": None, "titolo": None, "png": None, "giri": giri, "costo_usd": round(costo, 4)}
+            return {"voce": None, "titolo": None, "png": None, "giri": giri, "costo_usd": round(costo, 4),
+                    "ultima": ultima}
         voce = _voce(dati)
         titolo = (dati.get("titolo") or "").strip()[:28] or voce["nome"][:28]
         progetto = componi(voce, titolo)
@@ -306,6 +314,7 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
             _immagine(png), {"type": "text", "text": _giudizio_istruzioni(voce["nome"], titolo, cieco)}]}],
             SCHEMA_GIUDIZIO, 8000)
         costo += c
+        ultima = {"voce": voce, "titolo": titolo, "png": png}
         if cartella_giri is not None:
             cartella_giri.mkdir(parents=True, exist_ok=True)
             (cartella_giri / f"icona_giro_{giro}.png").write_bytes(png)
@@ -340,7 +349,7 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
         messaggi.append({"role": "user", "content": [
             _immagine(png),
             {"type": "text", "text": f"Ecco la copertina come viene stampata. Un lettore che la guarda dice che sembra: «{giudizio.get('sembra')}» (voto {voto}/10). I problemi:\n{problemi}\n\nRidisegna l'icona intera correggendoli. Stesso soggetto, salvo che non si possa rendere riconoscibile: allora scegline un altro del viaggio."}]})
-    esito = {"voce": None, "titolo": None, "png": None, "giri": giri, "costo_usd": round(costo, 4)}
+    esito = {"voce": None, "titolo": None, "png": None, "giri": giri, "costo_usd": round(costo, 4), "ultima": ultima}
     if migliore:
         migliore["voce"].update({"disegnata": True, "voto": migliore["voto"],
                                  "quando": datetime.now(timezone.utc).isoformat()})

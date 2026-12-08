@@ -680,6 +680,100 @@ def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo", ridisegna: bool 
 
 @app.function(
     image=engine_image,
+    secrets=[anthropic_secret],
+    timeout=60 * 60,
+    memory=2048,
+    max_containers=8,   # otto disegni alla volta: abbastanza veloce, senza sbattere sui limiti dell'API
+)
+def disegna_variante_icona(chiave: str, indice: int) -> dict:
+    """Una bozza d'icona per una meta (src/varianti_icone.py). Non scrive sul
+    volume: torna tutto, PNG compreso, e varianti_icone raccoglie."""
+    _prepara_ambiente()
+    import os
+
+    chiave_api = os.environ.get("GUIDE_ENGINE_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+    if chiave_api:
+        os.environ["GUIDE_ENGINE_KEY"] = chiave_api
+    from src.chapter_runner import make_client
+    from src.varianti_icone import disegna_variante
+
+    return disegna_variante(make_client(), chiave, indice)
+
+
+@app.function(
+    image=engine_image,
+    volumes={"/data": output_volume},
+    timeout=3 * 60 * 60,
+    memory=2048,
+)
+def varianti_icone(mete: str = "", quante: int = 4) -> str:
+    """Quattro bozze d'icona per ogni meta della libreria curata, in un PDF da guardare.
+
+        modal run modal_app.py::varianti_icone                      # tutte le mete
+        modal run modal_app.py::varianti_icone --mete islanda,grecia
+
+    Il PDF finisce in output/_icone_varianti/varianti.pdf: una pagina per meta,
+    le copertine A, B, C, D affiancate. Poi si sceglie con approva_icone.
+    """
+    _prepara_ambiente()
+    from src.varianti_icone import DESTINAZIONI, INDICAZIONI, LETTERE, foglio, salva_variante
+
+    chiavi = [m.strip().lower() for m in mete.split(",") if m.strip()] or list(DESTINAZIONI)
+    sconosciute = [c for c in chiavi if c not in DESTINAZIONI]
+    if sconosciute:
+        raise ValueError(f"Mete sconosciute: {sconosciute}. Quelle possibili: {', '.join(DESTINAZIONI)}")
+    quante = max(1, min(int(quante), len(INDICAZIONI)))
+    lavori = [(c, i) for c in chiavi for i in range(quante)]
+    print(f"Varianti: {len(chiavi)} mete × {quante} = {len(lavori)} bozze, otto alla volta…", flush=True)
+    output_volume.reload()
+    costo, mancate = 0.0, []
+    for (c, i), r in zip(lavori, disegna_variante_icona.starmap(lavori, return_exceptions=True)):
+        if isinstance(r, BaseException) or not isinstance(r, dict):
+            print(f"  {c} {LETTERE[i]}: errore {r!r}", flush=True)
+            mancate.append(f"{c} {LETTERE[i]}")
+            salva_variante({"chiave": c, "indice": i, "lettera": LETTERE[i], "passata": False, "voce": None,
+                            "titolo": DESTINAZIONI[c][0], "png": None, "giri": [], "costo_usd": 0.0})
+            continue
+        salva_variante(r)
+        costo += r.get("costo_usd") or 0.0
+        nome = (r.get("voce") or {}).get("nome") or "nessuna"
+        stato = "riconosciuta" if r["passata"] else ("NON riconosciuta" if r.get("voce") else "non riuscita")
+        print(f"  {c} {r['lettera']}: {nome} ({stato}), ${r.get('costo_usd') or 0:.2f}", flush=True)
+    pdf = foglio(chiavi, quante)
+    output_volume.commit()
+    riepilogo = (f"Fatto: {len(lavori) - len(mancate)} bozze su {len(lavori)}, costo ${costo:.2f}.\n"
+                 f"Il foglio: /output/_icone_varianti/{pdf.name}"
+                 + (f"\nNon riuscite per errore: {', '.join(mancate)}" if mancate else ""))
+    print(riepilogo, flush=True)
+    return riepilogo
+
+
+@app.function(
+    image=engine_image,
+    volumes={"/data": output_volume},
+    timeout=10 * 60,
+)
+def approva_icone(scelte: str) -> str:
+    """Mette tra le icone del motore le varianti scelte nel foglio di varianti_icone.
+
+        modal run modal_app.py::approva_icone --scelte "islanda=B,thailandia=A"
+
+    Ogni libro su quella meta, da lì in poi, usa l'icona scelta. Le scelte
+    finiscono anche in output/_icone_varianti/approvate.json.
+    """
+    _prepara_ambiente()
+    from src.varianti_icone import approva, leggi_scelte
+
+    output_volume.reload()
+    fatte = approva(leggi_scelte(scelte))
+    output_volume.commit()
+    riepilogo = "Approvate: " + "; ".join(f"{f['chiave']} = {f['lettera']} ({f['nome']})" for f in fatte)
+    print(riepilogo, flush=True)
+    return riepilogo
+
+
+@app.function(
+    image=engine_image,
     volumes={"/data": output_volume},
     secrets=[anthropic_secret],
     timeout=60 * 60,
