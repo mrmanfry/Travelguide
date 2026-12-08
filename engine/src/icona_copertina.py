@@ -191,7 +191,7 @@ REGOLE = """Le regole del disegno:
 I colori della copertina:
 - "fondo": uno di questi, per nome: """ + ", ".join(f"{k} ({v})" for k, v in FONDI.items()) + """. È il colore di un manifesto pop, non il cielo dietro il soggetto: pieno e acceso, scelto perché l'icona ci salti fuori sopra e perché metta allegria. Un'icona gialla sta bene sul cobalto o sul viola, una scura sul giallo, sul lime o sul corallo.
 - "colore_titolo": il colore del nome del luogo, grande in alto: deve leggersi benissimo sul fondo (contrasto almeno 3:1). Per ogni fondo, questi si leggono: """ + "; ".join(
-    f"{f}: " + ", ".join(f"{n} ({INCHIOSTRI[n]})" for n in ns) for f, ns in abbinamenti().items()) + """. Puoi usare anche un colore dell'icona, se si legge altrettanto bene: lega titolo e disegno.
+    f"{f}: " + ", ".join(f"{n} ({INCHIOSTRI[n]})" for n in ns) for f, ns in abbinamenti().items()) + """. Puoi usare anche un colore dell'icona, se si legge altrettanto bene: lega titolo e disegno. Se un colore dell'icona è vicino a quello del titolo (due gialli, due rossi), usa esattamente lo stesso: due toni quasi uguali sembrano uno sbaglio.
 - "colore_anno": un secondo colore, per l'anno sotto il titolo, diverso dal titolo e anche lui ben leggibile sul fondo."""
 
 
@@ -265,7 +265,7 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
     from src.disegno_copertina import SCHEMA_CIECO, SCHEMA_GIUDIZIO, _chiama, _immagine
 
     messaggi = [{"role": "user", "content": _istruzioni(brief, libro, libreria)}]
-    costo, giri, migliore = 0.0, [], None
+    costo, giri, migliore, rifiniture = 0.0, [], None, 0
     for giro in range(1, config.COPERTINA_GIRI + 1):
         _avanza(f"Icona al volo, giro {giro}: il disegnatore sta disegnando (qualche minuto)…")
         risposta, dati, c = _chiama(client, messaggi, SCHEMA_ICONA, 32000)
@@ -309,13 +309,18 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
                 f"difetti: {'; '.join(giudizio.get('problemi') or []) or 'nessuno'}.")
         problemi = "\n".join(f"- {p}" for p in giudizio.get("problemi") or []) or "- (nessuno elencato)"
         if passa:
-            if migliore is None or voto > migliore["voto"]:
+            # A parità di voto vince la più recente: è quella che ha corretto i
+            # difetti dell'altra (il critico dà quasi sempre 8, a ogni giro).
+            if migliore is None or voto >= migliore["voto"]:
                 migliore = {"voce": voce, "titolo": titolo, "png": png, "voto": voto}
-            # Passa. Se il critico ha ancora difetti da correggere e c'è un giro,
-            # se ne fa uno di rifinitura (un giro costa pochi centesimi): resta
-            # comunque la versione col voto più alto.
-            if voto >= 9 or not giudizio.get("problemi") or giro == config.COPERTINA_GIRI:
+            # Passa. Se il critico ha ancora difetti, UN giro di rifinitura: il
+            # primo corregge i difetti veri (proporzioni, pezzi che sembrano
+            # altro); dopo, il critico trova sempre qualche ritocco, e rifinire
+            # ancora costa senza migliorare.
+            if (voto >= 9 or not giudizio.get("problemi") or rifiniture >= config.COPERTINA_RIFINITURE
+                    or giro == config.COPERTINA_GIRI):
                 break
+            rifiniture += 1
             _avanza(f"Icona al volo, giro {giro}: passa, ma ci sono difetti da correggere: un giro di rifinitura.")
             messaggi.append({"role": "user", "content": [
                 _immagine(png),

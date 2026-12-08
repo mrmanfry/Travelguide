@@ -231,12 +231,13 @@ def _giudizio(voto, problemi=()):
     return {"sembra": "una gondola", "riconoscibile": voto >= 6, "voto": voto, "problemi": list(problemi)}
 
 
-@pytest.mark.parametrize("voto_rifinitura, tenuta", [(9, 2), (7, 1)])
+@pytest.mark.parametrize("voto_rifinitura, tenuta", [(9, 2), (8, 2), (7, 1)])
 def test_passa_con_difetti_un_giro_di_rifinitura(uscita, voto_rifinitura, tenuta):
     seconda = {**GONDOLA, "fondo": "cobalto", "colore_titolo": "#FFCB05", "colore_anno": "#FFF8EE"}
     client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
         GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8, ["la prua è corta"]),   # passa, con difetti
-        seconda, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(voto_rifinitura),         # la rifinitura
+        seconda, {"luogo": "Venezia", "sicurezza": 9},                                     # la rifinitura:
+        _giudizio(voto_rifinitura, ["l'arco è un po' vuoto"]),     # altri ritocchi, ma una rifinitura basta
     ])
     p = sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
     assert len(client.flussi) == 6 and not client.coda          # due giri, poi basta
