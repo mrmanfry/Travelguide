@@ -125,13 +125,18 @@ def preventivo(brief, libro_pdf: Path, indirizzo: dict, ambiente: str = "sandbox
             "partenza": partenza.isoformat() if partenza else None, "opzioni": opzioni}
 
 
-def prepara_file(brief, libro: dict) -> dict:
-    """Interno con l'abbondanza e copertina col dorso che dice Lulu."""
+def prepara_file(brief, libro: dict, prefisso: str = "") -> dict:
+    """Interno con l'abbondanza e copertina col dorso che dice Lulu.
+
+    `prefisso`: "anteprima-" per i file che l'amministratore rifà dalla pagina
+    admin per guardarli, senza ordine: così non toccano interno.pdf e
+    copertina.pdf, che Lulu potrebbe stare ancora scaricando per un ordine vero.
+    """
     from src.copertina import scrivi_copertina
     from src.pdf import scrivi_pdf_stampa
 
     d = cartella(brief.brief_id)
-    interno, pagine = scrivi_pdf_stampa(brief, libro, d / "interno.pdf")
+    interno, pagine = scrivi_pdf_stampa(brief, libro, d / f"{prefisso}interno.pdf")
     dorso = lulu.dorso_mm(pagine)
     from src.scelta_copertina import progetto_copertina
 
@@ -139,10 +144,29 @@ def prepara_file(brief, libro: dict) -> dict:
     if progetto:  # la copertina illustrata, se il libro ne ha una; altrimenti quella con la mappa
         from src.copertina_illustrata import scrivi_copertina as scrivi_illustrata
 
-        copertina = scrivi_illustrata(brief, libro, dorso, progetto, d / "copertina.pdf")
+        copertina = scrivi_illustrata(brief, libro, dorso, progetto, d / f"{prefisso}copertina.pdf")
     else:
-        copertina = scrivi_copertina(brief, libro, dorso, d / "copertina.pdf")
+        copertina = scrivi_copertina(brief, libro, dorso, d / f"{prefisso}copertina.pdf")
     return {"interno": str(interno), "copertina": str(copertina), "pagine": pagine, "dorso_mm": dorso}
+
+
+def controlla_file(file: dict) -> dict | None:
+    """Il controllo automatico dei file di stampa (src/controllo_stampa): lo dice, non ferma.
+
+    Un controllo che non riesce a girare non deve fermare un ordine pagato:
+    ritorna None e lo scrive nel log.
+    """
+    from src.controllo_stampa import controlla
+
+    try:
+        esito = controlla(Path(file["interno"]), Path(file["copertina"]), float(file["dorso_mm"]))
+    except Exception as exc:
+        print(f"Controllo dei file di stampa non eseguito: {exc!r}")
+        return None
+    falliti = [c for c in esito["controlli"] if not c["ok"]]
+    print(f"Controllo dei file di stampa: {esito['esito']}"
+          + "".join(f"\n  - {c['nome']}: {c['dettaglio']}" for c in falliti))
+    return esito
 
 
 def ordina(brief, libro: dict, richiesta: dict, url_file, pubblica=lambda: None) -> dict:
@@ -173,6 +197,7 @@ def _ordina(brief, libro: dict, richiesta: dict, url_file, pubblica, ambiente: s
                          "un ordine ha un problema).")
     richiesta = {**richiesta, "email_contatto": email}
     file = prepara_file(brief, libro)
+    controllo = controlla_file(file)
     pubblica()
     from src.pdf import titolo_libro
 
@@ -183,7 +208,7 @@ def _ordina(brief, libro: dict, richiesta: dict, url_file, pubblica, ambiente: s
         livello=richiesta["livello"], email_contatto=richiesta.get("email_contatto") or config.STAMPA_EMAIL,
         riferimento=riferimento)
     dati = {"ordine_id": richiesta["ordine_id"], "livello": richiesta["livello"],
-            "creato_il": datetime.now(timezone.utc).isoformat(), "file": file,
+            "creato_il": datetime.now(timezone.utc).isoformat(), "file": file, "controllo": controllo,
             "lulu": {"id": risposta.get("id"), "stato": (risposta.get("status") or {}).get("name"),
                      "ambiente": ambiente},
             "stati": [{"nome": (risposta.get("status") or {}).get("name"),
@@ -242,3 +267,31 @@ def ordine_pubblico(ordine: dict | None) -> dict:
         "consegna_stimata": ordine.get("consegna_stimata"),
         "tracking": ordine.get("tracking") or [],
     }}
+
+
+def file_anteprima(brief_id: str) -> Path:
+    return cartella(brief_id) / "anteprima.json"
+
+
+def prepara_anteprima(brief, libro: dict) -> dict:
+    """I file di stampa rifatti per guardarli, senza nessun ordine, con il loro controllo.
+
+    Prima, per rivedere i file dopo una modifica del motore, si mandava a Lulu
+    un ordine di prova e si scaricavano i file a mano: ora li rifà il pulsante
+    «Rifai i PDF» della pagina admin. Lo spessore del dorso si chiede a Lulu
+    sandbox: è lo stesso numero, e la sandbox non può far partire niente.
+    """
+    with lulu.con_ambiente("sandbox"):
+        file = prepara_file(brief, libro, prefisso="anteprima-")
+    dati = {"quando": datetime.now(timezone.utc).isoformat(), "file": {
+        "interno": "anteprima-interno.pdf", "copertina": "anteprima-copertina.pdf"},
+        "pagine": file["pagine"], "dorso_mm": file["dorso_mm"], "controllo": controlla_file(file)}
+    file_anteprima(brief.brief_id).write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")
+    return dati
+
+
+def leggi_anteprima(brief_id: str) -> dict | None:
+    try:
+        return json.loads(file_anteprima(brief_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None

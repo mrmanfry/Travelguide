@@ -229,3 +229,36 @@ def test_libro_con_le_vostre_pagine_e_testo_piu_grande(brief, libro):
     assert 'href="#diario"' in h and h.index('id="diario"') < h.index('class="colophon"')
     css = (STAMPA_DIR / "libro.css").read_text(encoding="utf-8")
     assert "font-size: 11.5pt;" in css and "line-height: 1.5;" in css
+
+
+def test_anteprima_di_stampa_senza_ordine(con_copertina, libro, monkeypatch):
+    # «Rifai i PDF»: i file di stampa rifatti accanto a quelli degli ordini, con
+    # il controllo automatico, e nessun ordine a Lulu.
+    creati = []
+    _lulu_finto(monkeypatch, creati)
+    dati = o.prepara_anteprima(con_copertina, libro)
+    d = o.cartella(con_copertina.brief_id)
+    assert (d / "anteprima-interno.pdf").exists() and (d / "anteprima-copertina.pdf").exists()
+    assert not (d / "interno.pdf").exists() and creati == []
+    # Il libro finto ha 20 pagine: l'unica cosa che il controllo deve segnalare
+    # è che per la brossura ne servono almeno 32.
+    falliti = [c["nome"] for c in dati["controllo"]["controlli"] if not c["ok"]]
+    assert falliti == ["Numero di pagine"], dati["controllo"]
+    assert o.leggi_anteprima(con_copertina.brief_id)["pagine"] == dati["pagine"]
+
+
+def test_il_controllo_trova_il_testo_sul_taglio(tmp_path):
+    # Un interno con un numero a 2 mm dal bordo: il controllo deve dirlo.
+    from weasyprint import HTML
+
+    from src.controllo_stampa import controlla
+
+    css = ("@page{size:148mm 210mm;margin:20mm;bleed:3.175mm}"
+           ".n{position:absolute;left:-18mm;top:80mm;font-size:6pt}")
+    HTML(string=f"<style>{css}</style>" + "<p>testo</p><p class='n'>IV</p>" + "<p style='break-before:page'>x</p>" * 33
+         ).write_pdf(tmp_path / "i.pdf")
+    HTML(string="<style>@page{size:306.21mm 216.35mm;margin:0}</style><p style='margin:30mm'>Titolo</p>"
+         ).write_pdf(tmp_path / "c.pdf")
+    esito = controlla(tmp_path / "i.pdf", tmp_path / "c.pdf", 3.86)
+    taglio = next(c for c in esito["controlli"] if c["nome"] == "Testo lontano dal taglio (interno)")
+    assert esito["esito"] == "da_guardare" and not taglio["ok"] and "IV"[0] in taglio["dettaglio"]

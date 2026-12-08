@@ -240,3 +240,24 @@ def test_spedito_avvisa_il_sito_una_volta(motore, monkeypatch):
     assert avvisi == [(JOB, "stampa-spedita", {"ordine_id": "cs_7", "ambiente": "produzione"})]
     manda("CANCELED")
     assert avvisi[-1][1] == "stampa-problema"
+
+
+def test_rifai_i_pdf_dalla_pagina_admin(motore, monkeypatch):
+    c, m, d, _ = motore()
+    partiti = []
+    monkeypatch.setattr(m, "anteprima_stampa", types.SimpleNamespace(
+        spawn=lambda job: (partiti.append(job), types.SimpleNamespace(object_id="fc-anteprima"))[1]))
+    assert c.post(f"/jobs/{JOB}/stampa/anteprima").status_code == 403
+    assert c.post(f"/jobs/{JOB}/stampa/anteprima", headers=PORTA).status_code == 409  # libro non finito
+    (d / "guida.md").write_text("x", encoding="utf-8")
+    assert c.post(f"/jobs/{JOB}/stampa/anteprima", headers=PORTA).json()["ok"] and partiti == [JOB]
+    assert c.get(f"/jobs/{JOB}/stampa/anteprima", headers=PORTA).json() == {"anteprima": None}
+    (d / "stampa").mkdir(exist_ok=True)
+    (d / "stampa" / "anteprima-interno.pdf").write_bytes(b"%PDF-anteprima")
+    (d / "stampa" / "anteprima.json").write_text(json.dumps({"pagine": 56, "file": {
+        "interno": "anteprima-interno.pdf", "copertina": "anteprima-copertina.pdf"}}), encoding="utf-8")
+    a = c.get(f"/jobs/{JOB}/stampa/anteprima", headers=PORTA).json()["anteprima"]
+    assert a["pagine"] == 56 and a["link"]["interno"].startswith("https://")
+    percorso = a["link"]["interno"].split("://", 1)[1].split("/", 1)[1]
+    assert c.get("/" + percorso).content == b"%PDF-anteprima"
+    assert c.get(f"/stampa-file/{JOB}/anteprima-interno.pdf?scade=9999999999&firma=00").status_code == 404

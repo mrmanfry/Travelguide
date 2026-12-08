@@ -497,6 +497,53 @@ def genera_mappe(job_id: str, rifai: bool = False, solo: list | None = None) -> 
     image=engine_image,
     volumes={"/data": output_volume},
     secrets=[anthropic_secret, lulu_secret],
+    timeout=15 * 60,
+    memory=2048,
+)
+def anteprima_stampa(job_id: str) -> dict:
+    """«Rifai i PDF» dalla pagina admin: il PDF del libro e i file di stampa, senza ordine.
+
+    Rifà libro.pdf con l'impaginazione attuale del motore (il cliente scarica
+    quello nuovo) e prepara anteprima-interno.pdf e anteprima-copertina.pdf con
+    il loro controllo automatico. Non tocca interno.pdf e copertina.pdf, quelli
+    degli ordini, e non scrive niente a Lulu.
+    """
+    _prepara_ambiente()
+    import json
+    import os
+    import sys
+    from pathlib import Path
+
+    from schema.brief import Brief
+    from src.guide_runner import carica_stato, costruisci_libro
+    from src.ordini_stampa import prepara_anteprima
+    from src.outline import carica_outline
+    from src.pdf import scrivi_pdf
+
+    output_volume.reload()
+    d = os.path.join(OUTPUT_ROOT, job_id)
+    with open(os.path.join(d, "brief.json"), encoding="utf-8") as f:
+        brief_dict = json.load(f)
+    brief_dict["brief_id"] = job_id
+    brief = Brief.model_validate(brief_dict)
+    assignments = carica_outline(brief)
+    libro = costruisci_libro(brief, assignments, carica_stato(brief, assignments))
+    # Accanto e poi al posto del vecchio: chi lo sta scaricando riceve il vecchio intero.
+    nuovo = Path(d) / "libro.nuovo.pdf"
+    scrivi_pdf(brief, libro, nuovo)
+    os.replace(nuovo, Path(d) / "libro.pdf")
+    dati = prepara_anteprima(brief, libro)
+    output_volume.commit()
+    esito = (dati.get("controllo") or {}).get("esito", "non eseguito")
+    print(f"Anteprima di stampa {job_id}: {dati['pagine']} pagine, dorso {dati['dorso_mm']} mm, "
+          f"controllo {esito}.", file=sys.stderr)
+    return {"pagine": dati["pagine"], "controllo": esito}
+
+
+@app.function(
+    image=engine_image,
+    volumes={"/data": output_volume},
+    secrets=[anthropic_secret, lulu_secret],
     timeout=30 * 60,
     memory=2048,
 )
@@ -717,6 +764,11 @@ def collega_lulu(url_motore: str = "https://filippomanfroni--travelguide-web.mod
     riga = f"{esito} Webhook {w.get('id')} su {w.get('url')}, attivo: {w.get('is_active')}."
     print(riga)
     return riga
+
+
+# I soli file che /stampa-file serve, e solo con un link firmato: quelli
+# dell'ordine (li scarica Lulu) e quelli dell'anteprima (li scarica la redazione).
+FILE_DI_STAMPA = ("interno.pdf", "copertina.pdf", "anteprima-interno.pdf", "anteprima-copertina.pdf")
 
 
 def _firma_file(job_id: str, nome: str, scade: int) -> str:
@@ -1418,6 +1470,39 @@ def web():
         chiamata = ordina_stampa.spawn(job_id, richiesta, base)
         return {"ok": True, "gia_ordinato": False, "chiamata": chiamata.object_id}
 
+    @api.post("/jobs/{job_id}/stampa/anteprima")
+    def rifai_pdf(job_id: str, request: Request):
+        """«Rifai i PDF» della pagina admin: parte in background, l'esito si legge col GET."""
+        _controlla_porta(request)
+        _job_valido(job_id)
+        output_volume.reload()
+        if not os.path.exists(os.path.join(_job_dir(job_id), "guida.md")):
+            raise HTTPException(status_code=409, detail="Il libro non è ancora finito.")
+        chiamata = anteprima_stampa.spawn(job_id)
+        return {"ok": True, "chiamata": chiamata.object_id}
+
+    @api.get("/jobs/{job_id}/stampa/anteprima")
+    def leggi_pdf_rifatti(job_id: str, request: Request):
+        """L'ultima anteprima: quando, pagine, dorso, controllo, e i link firmati ai due file."""
+        import time
+
+        from src.ordini_stampa import leggi_anteprima
+
+        _job_valido(job_id)
+        output_volume.reload()
+        dati = leggi_anteprima(job_id)
+        if not dati:
+            return {"anteprima": None}
+        base = str(request.base_url).rstrip("/")
+        if base.startswith("http://"):
+            base = "https://" + base[len("http://"):]  # dietro il proxy di Modal arriva http
+        scade = int(time.time()) + 24 * 3600
+        dati["link"] = {
+            chiave: f"{base}/stampa-file/{job_id}/{nome}?scade={scade}&firma={_firma_file(job_id, nome, scade)}"
+            for chiave, nome in (dati.get("file") or {}).items()
+        }
+        return {"anteprima": dati}
+
     @api.get("/jobs/{job_id}/stampa")
     def stato_stampa(job_id: str):
         """Lo stato dell'ordine di stampa e il tracking. Niente indirizzo."""
@@ -1436,7 +1521,7 @@ def web():
         from fastapi.responses import FileResponse
 
         _job_valido(job_id)
-        if nome not in ("interno.pdf", "copertina.pdf") or scade < time.time():
+        if nome not in FILE_DI_STAMPA or scade < time.time():
             raise HTTPException(status_code=404, detail="File non trovato.")
         if not hmac.compare_digest(_firma_file(job_id, nome, scade), firma or ""):
             raise HTTPException(status_code=404, detail="File non trovato.")
