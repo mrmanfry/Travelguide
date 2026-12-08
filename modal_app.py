@@ -706,47 +706,83 @@ def disegna_variante_icona(chiave: str, indice: int) -> dict:
     timeout=3 * 60 * 60,
     memory=2048,
 )
-def varianti_icone(mete: str = "", quante: int = 4) -> str:
+def varianti_icone(mete: str = "", quante: int = 4, rifai: bool = False) -> str:
     """Quattro bozze d'icona per ogni meta della libreria curata, in un PDF da guardare.
 
-        modal run modal_app.py::varianti_icone                      # tutte le mete
-        modal run modal_app.py::varianti_icone --mete islanda,grecia
+        modal run --detach modal_app.py::varianti_icone                  # tutte le mete
+        modal run --detach modal_app.py::varianti_icone --mete islanda,grecia
+        modal run --detach modal_app.py::varianti_icone --mete islanda --rifai
 
     Il PDF finisce in output/_icone_varianti/varianti.pdf: una pagina per meta,
     le copertine A, B, C, D affiancate. Poi si sceglie con approva_icone.
+    Ogni bozza si salva appena è pronta; se il giro si interrompe, rilanciandolo
+    riparte da quelle che mancano. Con --rifai le ridisegna tutte.
     """
     _prepara_ambiente()
-    from src.varianti_icone import DESTINAZIONI, INDICAZIONI, LETTERE, foglio, salva_variante
+    from src.varianti_icone import DESTINAZIONI, INDICAZIONI, LETTERE, foglio, gia_fatta, salva_variante
 
     chiavi = [m.strip().lower() for m in mete.split(",") if m.strip()] or list(DESTINAZIONI)
     sconosciute = [c for c in chiavi if c not in DESTINAZIONI]
     if sconosciute:
         raise ValueError(f"Mete sconosciute: {sconosciute}. Quelle possibili: {', '.join(DESTINAZIONI)}")
     quante = max(1, min(int(quante), len(INDICAZIONI)))
-    lavori = [(c, i) for c in chiavi for i in range(quante)]
-    print(f"Varianti: {len(chiavi)} mete × {quante} = {len(lavori)} bozze, otto alla volta…", flush=True)
     output_volume.reload()
+    tutti = [(c, i) for c in chiavi for i in range(quante)]
+    lavori = [(c, i) for c, i in tutti if rifai or not gia_fatta(c, LETTERE[i])]
+    print(f"Varianti: {len(chiavi)} mete × {quante} = {len(tutti)} bozze; già fatte {len(tutti) - len(lavori)}, "
+          f"da fare {len(lavori)}, otto alla volta…", flush=True)
     costo, mancate, senza_credito = 0.0, [], False
     for (c, i), r in zip(lavori, disegna_variante_icona.starmap(lavori, return_exceptions=True)):
         if isinstance(r, BaseException) or not isinstance(r, dict):
             senza_credito = senza_credito or "credit balance" in str(r)
             print(f"  {c} {LETTERE[i]}: errore {r!r}", flush=True)
             mancate.append(f"{c} {LETTERE[i]}")
-            salva_variante({"chiave": c, "indice": i, "lettera": LETTERE[i], "passata": False, "voce": None,
-                            "titolo": DESTINAZIONI[c][0], "png": None, "giri": [], "costo_usd": 0.0})
+            if not gia_fatta(c, LETTERE[i]):   # una bozza buona di prima non si cancella
+                salva_variante({"chiave": c, "indice": i, "lettera": LETTERE[i], "passata": False, "voce": None,
+                                "titolo": DESTINAZIONI[c][0], "png": None, "giri": [], "costo_usd": 0.0})
+            output_volume.commit()
             continue
         salva_variante(r)
+        output_volume.commit()   # subito: se il giro si interrompe, questa resta
         costo += r.get("costo_usd") or 0.0
         nome = (r.get("voce") or {}).get("nome") or "nessuna"
         stato = "riconosciuta" if r["passata"] else ("NON riconosciuta" if r.get("voce") else "non riuscita")
         print(f"  {c} {r['lettera']}: {nome} ({stato}), ${r.get('costo_usd') or 0:.2f}", flush=True)
     pdf = foglio(chiavi, quante)
     output_volume.commit()
-    riepilogo = (f"Fatto: {len(lavori) - len(mancate)} bozze su {len(lavori)}, costo ${costo:.2f}.\n"
-                 f"Il foglio: /output/_icone_varianti/{pdf.name}"
-                 + (f"\nNon riuscite per errore: {', '.join(mancate)}" if mancate else "")
+    riepilogo = (f"Fatto: {len(lavori) - len(mancate)} bozze nuove su {len(lavori)}, costo ${costo:.2f}.\n"
+                 f"Il foglio, con {len(chiavi)} mete: /output/_icone_varianti/{pdf.name}"
+                 + (f"\nNon riuscite per errore: {', '.join(mancate)} (rilancia: riparte da queste)" if mancate else "")
                  + ("\nIL CREDITO ANTHROPIC È FINITO: ricaricalo su console.anthropic.com (Plans & Billing) "
                     "e rilancia." if senza_credito else ""))
+    print(riepilogo, flush=True)
+    return riepilogo
+
+
+@app.function(
+    image=engine_image,
+    volumes={"/data": output_volume},
+    timeout=10 * 60,
+)
+def foglio_varianti(mete: str = "") -> str:
+    """Rifà il PDF delle varianti con le bozze già sul volume, senza disegnare niente.
+
+        modal run modal_app.py::foglio_varianti
+
+    Senza --mete mette tutte le mete che hanno almeno una bozza.
+    """
+    _prepara_ambiente()
+    from src.varianti_icone import LETTERE, foglio, gia_fatta, mete_presenti
+
+    output_volume.reload()
+    chiavi = [m.strip().lower() for m in mete.split(",") if m.strip()] or mete_presenti()
+    if not chiavi:
+        riepilogo = "Nessuna bozza sul volume: lancia prima varianti_icone."
+    else:
+        pdf = foglio(chiavi)
+        output_volume.commit()
+        conti = ", ".join(f"{c} {sum(gia_fatta(c, l) for l in LETTERE)}/4" for c in chiavi)
+        riepilogo = f"Foglio con {len(chiavi)} mete: /output/_icone_varianti/{pdf.name}\nBozze per meta: {conti}"
     print(riepilogo, flush=True)
     return riepilogo
 

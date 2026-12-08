@@ -77,3 +77,11 @@ def test_scelte_e_approvazione(uscita):
     with pytest.raises(ValueError):
         vi.salva_variante({**_variante("grecia", 0), "voce": None})
         vi.approva({"grecia": "A"})                                       # non riuscita: non si approva
+
+
+def test_ripresa_e_mete_presenti(uscita):
+    assert vi.mete_presenti() == [] and not vi.gia_fatta("islanda", "A")
+    vi.salva_variante(_variante("islanda", 0))
+    vi.salva_variante({**_variante("londra", 1), "voce": None})          # non riuscita: da rifare
+    assert vi.gia_fatta("islanda", "A") and not vi.gia_fatta("londra", "B")
+    assert vi.mete_presenti() == ["islanda"]

@@ -87,6 +87,20 @@ def disegna_variante(client, chiave: str, indice: int) -> dict:
             "giri": esito["giri"], "costo_usd": esito["costo_usd"]}
 
 
+def gia_fatta(chiave: str, lettera: str) -> bool:
+    """C'è già una bozza disegnata per questa meta e questa lettera (riconosciuta o no)?"""
+    try:
+        dati = json.loads((cartella() / chiave / f"{lettera}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool(dati.get("voce"))
+
+
+def mete_presenti() -> list[str]:
+    """Le mete che hanno almeno una bozza sul volume, nell'ordine di DESTINAZIONI."""
+    return [c for c in DESTINAZIONI if any(gia_fatta(c, l) for l in LETTERE)]
+
+
 def salva_variante(v: dict) -> None:
     d = cartella() / v["chiave"]
     d.mkdir(parents=True, exist_ok=True)
