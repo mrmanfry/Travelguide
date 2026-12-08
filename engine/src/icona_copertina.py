@@ -326,7 +326,7 @@ Per questa copertina in particolare: {indicazione}''' if indicazione else ''}
 
 Ragiona prima sulla forma vera: le parti, le proporzioni, cosa la distingue da un oggetto qualsiasi. Poi traccia le coordinate.
 
-Campi: "nome" (il soggetto in italiano), "luoghi" (la regione e il paese a cui appartiene, come li scrive un viaggiatore italiano), "dove" (se il soggetto è un luogo preciso: le città, le località o il nome del sito dove si trova, in italiano e nella lingua del posto se è diversa, come «Cordova», «Córdoba»; mai regioni, stati o paesi; vuoto se è un soggetto che vale ovunque nel paese o nella regione, come un cibo, un oggetto, un mezzo, un animale), "tratti" (una frase: cosa lo rende riconoscibile), "titolo" ({REGOLA_TITOLO}), "fondo", "colore_titolo", "colore_anno", "forme"."""
+Campi: "nome" (il soggetto in italiano), "luoghi" (la regione e il paese a cui appartiene, come li scrive un viaggiatore italiano), "dove" (se il soggetto è un luogo preciso: sempre la città o il paese abitato dove si trova, perché chi viaggia scrive la città e non la piazza (Madrid per la Puerta del Sol), poi se vuoi il nome del sito, in italiano e nella lingua del posto se è diversa, come «Cordova», «Córdoba»; mai regioni, stati o paesi; vuoto se è un soggetto che vale ovunque nel paese o nella regione, come un cibo, un oggetto, un mezzo, un animale), "tratti" (una frase: cosa lo rende riconoscibile), "titolo" ({REGOLA_TITOLO}), "fondo", "colore_titolo", "colore_anno", "forme"."""
 
 
 # Il lettore alla cieca dice solo COSA vede, non dove: chi ha in mano il libro

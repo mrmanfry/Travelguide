@@ -229,7 +229,7 @@ def leggi_scelte(testo: str) -> dict[str, str]:
 
 DOVE = """Un'icona di copertina di una guida di viaggio raffigura: {nome} ({tratti}).
 È un luogo preciso (un monumento, un edificio, un ponte, un paesaggio di un posto) o un soggetto che vale ovunque nel paese o nella regione (un cibo, un oggetto, un mezzo, un animale, un abito)?
-Se è un luogo preciso, scrivi in "dove" le città, le località o il nome del sito dove si trova, in italiano e nella lingua del posto se è diversa («Cordova», «Córdoba»; «Chichén Itzá»). Mai regioni, stati, contee o paesi (non «Yucatán», «Arizona», «Messico»): un viaggio in quella regione non passa per forza da lì. Solo alfabeto latino. Se vale ovunque, "dove" è una lista vuota.
+Se è un luogo preciso, scrivi in "dove" sempre la città o il paese abitato dove si trova (Madrid per la Puerta del Sol: chi viaggia scrive la città, non la piazza), poi se vuoi il nome del sito, in italiano e nella lingua del posto se è diversa («Cordova», «Córdoba»; «Chichén Itzá»). Mai regioni, stati, contee o paesi (non «Yucatán», «Arizona», «Messico»): un viaggio in quella regione non passa per forza da lì. Solo alfabeto latino. Se vale ovunque, "dove" è una lista vuota.
 Rispondi SOLO con JSON: {{"dove": [...]}}"""
 
 
