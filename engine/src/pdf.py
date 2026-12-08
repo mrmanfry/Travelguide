@@ -457,7 +457,7 @@ def _frontespizio(brief: Brief, titolo: str) -> str:
 """
 
 
-def _indice(capitoli: list[dict]) -> str:
+def _indice(capitoli: list[dict], diario: bool = False) -> str:
     voci = []
     for c in capitoli:
         # Il numero prende la tinta della famiglia: così l'indice è anche la
@@ -469,6 +469,10 @@ def _indice(capitoli: list[dict]) -> str:
             f'<span class="voce">{html.escape(c["titolo"])}</span>'
             f'<a class="pagina" href="#cap-{c["numero"]}"></a></li>'
         )
+    if diario:
+        voci.append('<li><span class="numero numero--diario"></span>'
+                    '<span class="voce">Le vostre pagine</span>'
+                    '<a class="pagina" href="#diario"></a></li>')
     return (
         '<section class="indice"><h2>Indice</h2><ol>'
         + "".join(voci)
@@ -532,6 +536,77 @@ def _pagina_viaggio(viaggio: dict) -> str:
         f'<img src="{Path(viaggio["png"]).as_uri()}" alt="" '
         f'style="height: {float(viaggio["altezza_mm"]):.1f}mm">'
         f'<ol class="itinerario">{righe}</ol></section>'
+    )
+
+
+GIORNI_SETTIMANA = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+DIARIO_MAX_GIORNI = 21  # oltre, il diario diventerebbe più spesso del libro
+SPUNTI_DIARIO = ("Il posto del giorno", "A tavola", "Da ricordare")
+RIGHE_PER_SPUNTO = 5
+
+
+def giorni_del_diario(brief: Brief) -> list[tuple[str, str]]:
+    """Le pagine del diario: (intestazione, dove si dorme quella notte) per ogni giorno.
+
+    I giorni vengono dalle date; senza date, dalle notti delle tappe più il
+    giorno del ritorno. Il luogo si scrive solo se notti e giorni tornano: un
+    diario che mette il giorno a Kyoto quando si è a Tokyo è peggio di uno che
+    lascia la riga a chi viaggia.
+    """
+    from datetime import timedelta
+
+    notti = [t.luogo for t in brief.tappe for _ in range(max(0, t.notti))]
+    inizio, fine = brief.date.inizio, brief.date.fine
+    date = []
+    if inizio and fine and fine >= inizio:
+        date = [inizio + timedelta(days=i) for i in range((fine - inizio).days + 1)]
+    n = len(date) or (len(notti) + 1 if notti else 0)
+    luoghi_certi = bool(notti) and len(notti) == n - 1
+    giorni = []
+    for i in range(min(n, DIARIO_MAX_GIORNI)):
+        if date:
+            d = date[i]
+            intestazione = f"{GIORNI_SETTIMANA[d.weekday()].capitalize()} {d.day} {MESI[d.month - 1]}"
+        else:
+            intestazione = f"Giorno {i + 1}"
+        dove = ""
+        if luoghi_certi:
+            dove = notti[i] if i < len(notti) else "Il ritorno"
+        giorni.append((intestazione, dove))
+    return giorni
+
+
+def _diario(brief: Brief) -> str:
+    """«Le vostre pagine»: una pagina per giorno, da scrivere a mano, e due per i ricordi.
+
+    È il libro che diventa il ricordo del viaggio, come promette il sito: chi
+    lo porta in viaggio ci annota il posto del giorno, la tavola, la cosa da non
+    dimenticare. Non costa niente in scrittura: si costruisce dalle date.
+    """
+    giorni = giorni_del_diario(brief)
+    if not giorni:
+        return ""
+    righe = '<div class="riga"></div>' * RIGHE_PER_SPUNTO
+    spunti = "".join(f'<div class="spunto"><p class="spunto-titolo">{html.escape(s)}</p>{righe}</div>'
+                     for s in SPUNTI_DIARIO)
+    pagine = "".join(
+        '<section class="diario-giorno">'
+        f'<p class="diario-data">{html.escape(intestazione)}</p>'
+        + (f'<p class="diario-dove">{html.escape(dove)}</p>' if dove else "")
+        + spunti + "</section>"
+        for intestazione, dove in giorni
+    )
+    ricordi = "".join(
+        f'<section class="diario-ricordi"><p class="spunto-titolo">{html.escape(t)}</p>'
+        '<div class="cornice-ricordi"></div></section>'
+        for t in ("Biglietti, scontrini, fotografie", "Quello che non ci stava")
+    )
+    return (
+        '<section class="diario" id="diario">'
+        '<h1>Le vostre pagine</h1>'
+        '<p class="occhiello">Il resto di questo libro lo scrivete voi: '
+        'una pagina per ogni giorno del viaggio.</p></section>'
+        + pagine + ricordi
     )
 
 
@@ -614,7 +689,8 @@ def costruisci_html(brief: Brief, libro: dict, titolo: str | None = None,
     if titolo is None:
         titolo = titolo_libro(brief, libro)
 
-    parti = [_frontespizio(brief, titolo), _indice(capitoli)]
+    diario = _diario(brief)
+    parti = [_frontespizio(brief, titolo), _indice(capitoli, diario=bool(diario))]
     mappe = _mappe(brief)
     if "paese" in mappe:
         parti.append(_pagina_viaggio(mappe["paese"]))
@@ -640,6 +716,7 @@ def costruisci_html(brief: Brief, libro: dict, titolo: str | None = None,
             + "</header>"
             f'<div class="corpo">{corpo}</div></section>'
         )
+    parti.append(diario)
     parti.append(_colophon(brief, con_mappe=bool(mappe)))
 
     return (

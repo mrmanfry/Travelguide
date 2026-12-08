@@ -11,7 +11,9 @@ import pytest
 from src import lulu
 from src import ordini_stampa as o
 from src import scelta_copertina as sc
-from src.pdf import scrivi_pdf
+from schema.brief import Brief
+from src.pdf import STAMPA_DIR, scrivi_pdf
+from tests.conftest import brief_dict
 
 INDIRIZZO = {"name": "Mario Rossi", "street1": "Via Nazionale 1", "city": "Roma", "postcode": "00184",
              "state_code": "RM", "country_code": "it", "phone_number": "+39 06 1234567", "email": "x@y"}
@@ -200,3 +202,30 @@ def test_interno_di_stampa_niente_testo_nella_zona_del_taglio(brief, libro, tmp_
             assert vicino >= 4.0, f"pagina {i + 1}: carattere a {vicino:.1f} mm dal taglio"
             linguette += min(l, 148 - r) < 8
     assert linguette  # le linguette ci sono, e stanno dentro
+
+
+def test_diario_un_giorno_per_pagina_con_il_luogo_giusto(brief):
+    from src.pdf import DIARIO_MAX_GIORNI, giorni_del_diario
+
+    # Lisbona, dal 18 al 21 settembre 2026: tre notti, quattro giorni.
+    assert giorni_del_diario(brief) == [
+        ("Venerdì 18 settembre", "Lisbona"), ("Sabato 19 settembre", "Lisbona"),
+        ("Domenica 20 settembre", "Lisbona"), ("Lunedì 21 settembre", "Il ritorno")]
+    # Senza date: le notti più il giorno del ritorno.
+    senza = Brief.model_validate(brief_dict(date={"inizio": None, "fine": None}))
+    assert [g for g, _ in giorni_del_diario(senza)] == ["Giorno 1", "Giorno 2", "Giorno 3", "Giorno 4"]
+    # Date e notti che non tornano: niente luogo, piuttosto che un luogo sbagliato.
+    storto = Brief.model_validate(brief_dict(date={"inizio": "2026-09-18", "fine": "2026-09-24"}))
+    assert len(giorni_del_diario(storto)) == 7 and all(dove == "" for _, dove in giorni_del_diario(storto))
+    lungo = Brief.model_validate(brief_dict(date={"inizio": "2026-09-01", "fine": "2026-10-30"}))
+    assert len(giorni_del_diario(lungo)) == DIARIO_MAX_GIORNI
+
+
+def test_libro_con_le_vostre_pagine_e_testo_piu_grande(brief, libro):
+    from src.pdf import costruisci_html
+
+    h = costruisci_html(brief, libro)
+    assert h.count('class="diario-giorno"') == 4 and h.count('class="diario-ricordi"') == 2
+    assert 'href="#diario"' in h and h.index('id="diario"') < h.index('class="colophon"')
+    css = (STAMPA_DIR / "libro.css").read_text(encoding="utf-8")
+    assert "font-size: 11.5pt;" in css and "line-height: 1.5;" in css

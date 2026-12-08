@@ -157,10 +157,13 @@
 
 /* ------------------------------------------------------------------ testo */
 
+/* 11,5 punti con interlinea 1,5: il Garamond ha l'occhio piccolo, e a 10,5
+   il libro di Elena stava in 38 pagine fitte. Si legge meglio in piedi, per
+   strada, e il libro prende lo spessore di un libro (dicembre 2026). */
 html {
   font-family: "Garamond libro", Georgia, serif;
-  font-size: 10.5pt;
-  line-height: 1.45;
+  font-size: 11.5pt;
+  line-height: 1.5;
   color: var(--inchiostro-2);
   hyphens: auto;
   text-align: justify;
@@ -313,7 +316,7 @@ h2.sezione .romano { color: var(--tinta); }
   grid-template-columns: 1fr 1fr;
   gap: 4.5mm 7mm;
   margin: 6mm 0 7mm;
-  font-size: 9.5pt; line-height: 1.36;
+  font-size: 10.2pt; line-height: 1.38;
   text-align: left; hyphens: none;
 }
 .griglia .voce {
@@ -359,7 +362,7 @@ h2.sezione .romano::after {
      box che rinunciano e saltano interi alla pagina dopo, lasciando bianco. */
   padding: 4mm 5mm;
   margin: 4mm 0;
-  font-size: 9.6pt; line-height: 1.42;
+  font-size: 10.3pt; line-height: 1.44;
   text-align: left; hyphens: none;
 }
 .box p { text-indent: 0; margin: 0 0 2mm; orphans: 2; widows: 2; }
@@ -444,6 +447,41 @@ h2.sezione .romano::after {
 .box--dafare li { margin: 0 0 1.2mm; break-inside: avoid; }
 .box--dafare li a { color: var(--inchiostro); }
 .box--dafare li a strong { border-bottom: 0.4pt solid var(--terracotta); }
+
+/* ------------------------------------------------- le vostre pagine (diario) */
+
+/* Il diario: una pagina per giorno da scrivere a mano, e due per i ricordi.
+   Pagina con nome proprio: niente testatine né linguette (sono pagine loro,
+   non un capitolo), resta il numero di pagina per ritrovarle dall'indice. */
+@page diario { @top-left { content: none; } @top-right { content: none; } }
+.diario, .diario-giorno, .diario-ricordi { page: diario; text-align: left; hyphens: none; }
+.diario { break-before: right; padding-top: 52mm; }
+.diario h1 {
+  font-size: 22pt; font-weight: 400; line-height: 1.15; color: var(--inchiostro);
+  margin: 0 0 4mm; bookmark-level: 1; bookmark-label: "Le vostre pagine";
+}
+.diario .occhiello {
+  font-size: 12.5pt; font-style: italic; color: var(--cornice); text-indent: 0; margin: 0;
+}
+.diario-giorno, .diario-ricordi { break-before: page; }
+.diario-data {
+  font-family: "Archivo libro", sans-serif; font-size: 8.5pt; font-weight: 500;
+  letter-spacing: 0.2em; text-transform: uppercase; color: var(--inchiostro);
+  text-indent: 0; margin: 0 0 1mm;
+}
+.diario-dove { font-style: italic; color: var(--grigio); text-indent: 0; margin: 0; }
+.spunto { margin: 7mm 0 0; break-inside: avoid; }
+.spunto-titolo {
+  font-family: "Archivo libro", sans-serif; font-size: 7pt;
+  letter-spacing: 0.18em; text-transform: uppercase; color: var(--grigio-2);
+  text-indent: 0; margin: 0 0 1mm;
+}
+.riga { height: 8.5mm; border-bottom: 0.5pt solid var(--filetto); }
+.cornice-ricordi {
+  height: 150mm; margin-top: 4mm;
+  border: 0.6pt dashed var(--filetto); border-radius: 2mm;
+}
+.indice .numero--diario { color: var(--grigio-2); }
 
 /* --------------------------------------------------------------- colophon */
 
