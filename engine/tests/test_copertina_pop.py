@@ -290,3 +290,41 @@ def test_il_critico_sa_dove_va_il_libro():
     assert "un cammello" in g
     assert "Niente bandiere" in ic.REGOLE
     assert ic._visto({"luogo": "Venezia"}) == "Venezia"          # i giri salvati prima
+
+
+def test_confronto_dei_luoghi_a_parole_intere():
+    from tests.conftest import brief_dict
+
+    def viaggio(*tappe):
+        return Brief.model_validate({**brief_dict("v"), "tappe": [
+            {"ordine": i + 1, "luogo": t, "notti": 2} for i, t in enumerate(tappe)]})
+
+    lofoten = {"dove": ["Reine", "Å", "Svolvær"], "luoghi": ["Norvegia"]}
+    assert not ic.pertinente(lofoten, viaggio("Barcellona"))            # «Å» non è «a» dentro ogni nome
+    assert ic.pertinente(lofoten, viaggio("Oslo", "Svolvaer"))
+    assert ic.pertinente({"dove": ["Cordova", "Córdoba"]}, viaggio("Siviglia", "Cordoba"))
+    assert not ic.pertinente({"dove": ["Roma"]}, viaggio("Romania"))
+
+
+def test_meta_fuori_libreria_stesse_regole(uscita):
+    """Un cliente va a Cracovia: niente in libreria, l'icona si disegna con le stesse regole delle varianti."""
+    from tests.conftest import brief_dict
+
+    cracovia = Brief.model_validate({**brief_dict("crac"), "tappe": [
+        {"ordine": 1, "luogo": "Cracovia", "notti": 4}, {"ordine": 2, "luogo": "Wieliczka", "notti": 0}]})
+    drago = {**GONDOLA, "nome": "Il drago del Wawel", "luoghi": ["Polonia", "Cracovia"],
+             "dove": ["Cracovia", "Polonia"], "titolo": "Cracovia"}
+    client = ClientFinto(['{"icona": null, "titolo": "Cracovia"}'],
+                         [drago, {"cosa": "un drago", "sicurezza": 8}, _giudizio(8)])
+    p = sc.prepara_copertina(cracovia, {"capitoli": []}, client=client)
+    assert p and p["titolo"] == "Cracovia"
+    disegno = client.flussi[0]["messages"][0]["content"]
+    for regola in ("mai una scena", "TUK TUK sul tuk-tuk", "niente rosa a Marrakech", "Mezquita solo se si passa da Cordova",
+                   "Madrid con Toledo e Segovia è «Madrid»", "Cracovia (4 notti)", "Niente bandiere"):
+        assert regola in disegno, regola
+    critico = next(k for k in client.flussi if k["output_config"]["format"]["schema"] is not ic.SCHEMA_ICONA
+                   and k["output_config"]["format"]["schema"] is not ic.SCHEMA_SOGGETTO)
+    assert "Le tappe del viaggio: Cracovia (4 notti)" in critico["messages"][0]["content"][1]["text"]
+    # «Polonia» e «Cracovia» erano anche tra i luoghi: il drago resta legato a Cracovia (non si svuota).
+    salvata = ic.carica_disegnate()["il_drago_del_wawel"]
+    assert salvata["dove"] == ["Cracovia", "Polonia"] or salvata["dove"] == ["Cracovia"]

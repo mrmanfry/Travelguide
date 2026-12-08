@@ -129,8 +129,15 @@ def _tappe_con_notti(brief) -> str:
     return ", ".join(pezzi)
 
 
+# Le lettere che senza accento non diventano una lettera latina: si scrivono come
+# le scrive chi non le ha sulla tastiera (Svolvær → Svolvaer, Łódź → Lodz).
+_TRASLITTERA = str.maketrans({"æ": "ae", "Æ": "ae", "ø": "o", "Ø": "o", "ł": "l", "Ł": "l", "ß": "ss",
+                              "œ": "oe", "Œ": "oe", "ð": "d", "Ð": "d", "þ": "th", "Þ": "th", "đ": "d", "Đ": "d"})
+
+
 def _semplice(testo: str) -> str:
-    """Minuscolo e senza accenti: «Córdoba» e «cordoba» si trovano."""
+    """Minuscolo e senza accenti: «Córdoba» e «cordoba», «Svolvær» e «Svolvaer» si trovano."""
+    testo = testo.translate(_TRASLITTERA)
     return unicodedata.normalize("NFKD", testo).encode("ascii", "ignore").decode().lower().strip()
 
 
@@ -138,9 +145,15 @@ def pertinente(voce: dict, brief) -> bool:
     """L'icona sta nel viaggio? Un luogo preciso («dove») solo se è tra le tappe;
     un soggetto generico se i suoi luoghi toccano le tappe. Controllo del motore,
     per nomi: la scelta di Sonnet guarda anche i nomi diversi della stessa città."""
-    tappe = [_semplice(l) for l in _luoghi_del_viaggio(brief)]
-    luoghi = [_semplice(l) for l in (voce.get("dove") or voce.get("luoghi") or []) if l.strip()]
-    return any(l in t or t in l for l in luoghi for t in tappe)
+    tappe = [t for t in (_semplice(l) for l in _luoghi_del_viaggio(brief)) if t]
+    # Parole intere, e niente nomi di una o due lettere: «Å» (un paese delle Lofoten)
+    # senza accento è «a», e starebbe dentro quasi ogni tappa.
+    luoghi = [x for x in (_semplice(l) for l in (voce.get("dove") or voce.get("luoghi") or [])) if len(x) >= 3]
+    return any(_contiene(t, l) or _contiene(l, t) for l in luoghi for t in tappe)
+
+
+def _contiene(testo: str, nome: str) -> bool:
+    return bool(re.search(rf"(?<![a-z0-9]){re.escape(nome)}(?![a-z0-9])", testo))
 
 
 # Come si sceglie il titolo: la base del viaggio, non sempre il paese.
@@ -364,10 +377,21 @@ def _forma_pulita(f: dict) -> dict:
     return pulita
 
 
+def _dove_pulito(dove: list, luoghi: list) -> list[str]:
+    """Le località di un luogo preciso, senza le regioni e i paesi che il disegnatore
+    ha messo anche tra i «luoghi» («Yucatán», «Messico»): un viaggio lì non passa per
+    forza dal monumento. Se restasse vuoto si tiene com'era: meglio troppo stretto
+    che un monumento «che vale ovunque»."""
+    dove = [str(d).strip() for d in dove if str(d).strip()]
+    regioni = {_semplice(str(l)) for l in luoghi}
+    stretto = [d for d in dove if _semplice(d) not in regioni and len(_semplice(d)) >= 3]
+    return stretto or dove
+
+
 def _voce(dati: dict) -> dict:
     fondo = FONDI.get(dati.get("fondo"), dati.get("fondo"))
     return {"nome": dati["nome"].strip(), "luoghi": [l for l in dati.get("luoghi") or [] if l.strip()],
-            "dove": [l.strip() for l in dati.get("dove") or [] if l.strip()],
+            "dove": _dove_pulito(dati.get("dove") or [], dati.get("luoghi") or []),
             "tratti": dati.get("tratti", "").strip(), "fondo": fondo,
             "colore_titolo": str(dati.get("colore_titolo", "")).upper(),
             "colore_anno": str(dati.get("colore_anno", "")).upper(),
