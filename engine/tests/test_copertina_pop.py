@@ -162,9 +162,9 @@ def test_icona_disegnata_al_volo(uscita):
     rotta = {**GONDOLA, "forme": [_forma("tracciato", "#1E1A16", d="M20,140 l50,10 Z")]}
     client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
         rotta,                                                   # giro 1: non passa la validazione
-        GONDOLA, {"luogo": "una banana", "sicurezza": 2},       # giro 2: il lettore non la riconosce
+        GONDOLA, {"cosa": "una banana", "sicurezza": 2},       # giro 2: il lettore non la riconosce
         {"sembra": "una banana", "riconoscibile": False, "voto": 5, "problemi": ["la prua è troppo corta"]},
-        GONDOLA, {"luogo": "Venezia", "sicurezza": 9},
+        GONDOLA, {"cosa": "una gondola", "sicurezza": 9},
         {"sembra": "una gondola", "riconoscibile": True, "voto": 9, "problemi": []},
     ])
     ven = _brief("Venezia", "ven")
@@ -175,7 +175,7 @@ def test_icona_disegnata_al_volo(uscita):
     assert (uscita / "_copertine" / "icona_la_gondola.png").exists()
     assert sorted(f.name for f in (uscita / "ven" / "copertina_giri").iterdir()) == ["icona_giro_2.png", "icona_giro_3.png"]
     # Il lettore alla cieca: conversazione nuova, sforzo basso, e non sa cosa doveva essere.
-    ciechi = [k for k in client.flussi if k["output_config"]["format"]["schema"] is dc.SCHEMA_CIECO]
+    ciechi = [k for k in client.flussi if k["output_config"]["format"]["schema"] is ic.SCHEMA_SOGGETTO]
     assert len(ciechi) == 2 and all(len(k["messages"]) == 1 and k["output_config"]["effort"] == "low" for k in ciechi)
     assert "gondola" not in json.dumps(ciechi[0]["messages"][0]["content"][1]).lower()
     # Il disegnatore, al terzo giro, ha visto l'immagine del secondo.
@@ -236,8 +236,8 @@ def test_passa_con_difetti_un_giro_di_rifinitura(uscita, monkeypatch, voto_rifin
     monkeypatch.setattr(config, "COPERTINA_RIFINITURE", 1)     # spenta di solito: qui si prova che funziona
     seconda = {**GONDOLA, "fondo": "cobalto", "colore_titolo": "#FFCB05", "colore_anno": "#FFF8EE"}
     client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
-        GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8, ["la prua è corta"]),   # passa, con difetti
-        seconda, {"luogo": "Venezia", "sicurezza": 9},                                     # la rifinitura:
+        GONDOLA, {"cosa": "una gondola", "sicurezza": 9}, _giudizio(8, ["la prua è corta"]),   # passa, con difetti
+        seconda, {"cosa": "una gondola", "sicurezza": 9},                                     # la rifinitura:
         _giudizio(voto_rifinitura, ["l'arco è un po' vuoto"]),     # altri ritocchi, ma una rifinitura basta
     ])
     p = sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
@@ -251,14 +251,14 @@ def test_passa_con_difetti_un_giro_di_rifinitura(uscita, monkeypatch, voto_rifin
 
 def test_passa_senza_difetti_si_ferma(uscita):
     client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
-        GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8)])
+        GONDOLA, {"cosa": "una gondola", "sicurezza": 9}, _giudizio(8)])
     assert sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
     assert len(client.flussi) == 3
 
 
 def test_ridisegna_anche_se_c_e_gia(uscita):
     ic._registra("la_gondola", {**ic._voce(GONDOLA), "fondo": cp.FONDI["verde"], "colore_titolo": "#FFF8EE"}, None)
-    client = ClientFinto([], [GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(9)])
+    client = ClientFinto([], [GONDOLA, {"cosa": "una gondola", "sicurezza": 9}, _giudizio(9)])
     p = sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client, ridisegna=True)
     assert p["fondo"] == cp.FONDI["rosso"] and not client.domande            # nessuna scelta: dritto al disegno
     assert list(ic.carica_disegnate()) == ["la_gondola"]                     # ha preso il posto della vecchia
@@ -267,7 +267,7 @@ def test_ridisegna_anche_se_c_e_gia(uscita):
 
 def test_di_solito_niente_rifinitura(uscita):
     client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
-        GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8, ["la prua è corta"])])
+        GONDOLA, {"cosa": "una gondola", "sicurezza": 9}, _giudizio(8, ["la prua è corta"])])
     assert sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
     assert len(client.flussi) == 3                              # passa al primo giro, e resta quella
 
@@ -279,3 +279,14 @@ def test_vince_la_libreria_sulle_icone_disegnate(uscita):
     icone = ic.icone_complete()
     assert "tour_eiffel" in icone and "la_tour_eiffel" not in icone
     assert ic.scelta_del_motore(_brief("Parigi", "par"), icone)["icona"] == "tour_eiffel"
+
+
+
+def test_il_critico_sa_dove_va_il_libro():
+    """Il lettore alla cieca dice cosa vede, non dove; il critico sa la meta e non chiede bandiere."""
+    assert "luogo" not in ic.CIECO and "Cosa raffigura" in ic.CIECO
+    g = ic._giudizio_istruzioni("Il cammello", "Marocco", {"cosa": "un cammello", "sicurezza": 9})
+    assert "sa già che è una guida di Marocco" in g and "Dubai" in g and "bandiere" in g
+    assert "un cammello" in g
+    assert "Niente bandiere" in ic.REGOLE
+    assert ic._visto({"luogo": "Venezia"}) == "Venezia"          # i giri salvati prima

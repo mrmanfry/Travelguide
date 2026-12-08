@@ -199,6 +199,7 @@ REGOLE = """Le regole del disegno:
 - Nessun dettaglio sotto le 4 unità; le linee spesse almeno 3. Meglio venti forme giuste che cento piccole: da 3 a 60 forme.
 - Le parti che nel vero si toccano, nel disegno si sovrappongono: niente pezzi sospesi.
 - Un soggetto solo, mai un collage.
+- Niente bandiere, scritte o simboli aggiunti per far capire il paese: il nome del luogo è già scritto in grande sopra l'icona. Una bandiera solo se fa davvero parte del soggetto.
 
 I colori della copertina:
 - "fondo": uno di questi, per nome: """ + ", ".join(f"{k} ({v})" for k, v in FONDI.items()) + """. È il colore di un manifesto pop, non il cielo dietro il soggetto: pieno e acceso, scelto perché l'icona ci salti fuori sopra e perché metta allegria. Un'icona gialla sta bene sul cobalto o sul viola, una scura sul giallo, sul lime o sul corallo.
@@ -237,19 +238,37 @@ Ragiona prima sulla forma vera: le parti, le proporzioni, cosa la distingue da u
 Campi: "nome" (il soggetto in italiano), "luoghi" (le tappe e i paesi a cui appartiene, come li scrive un viaggiatore italiano), "tratti" (una frase: cosa lo rende riconoscibile), "titolo" (il luogo del viaggio come lo dice un lettore italiano, al massimo tre parole: il paese per un viaggio in più città, la città per un viaggio in una città sola), "fondo", "colore_titolo", "colore_anno", "forme"."""
 
 
-CIECO = """Questa è la copertina di una guida di viaggio; il titolo è coperto. Al centro c'è un'icona. A quale luogo ti fa pensare (una città, una regione o un paese)? Rispondi con il luogo ("luogo") e quanto ne sei sicuro da 1 a 10 ("sicurezza"). Se non ti fa pensare a nessun luogo, scrivi cosa raffigura."""
+# Il lettore alla cieca dice solo COSA vede, non dove: chi ha in mano il libro
+# sa già dove va (il titolo è lì sopra, e il libro l'ha comprato per quel
+# viaggio). Chiedergli di indovinare il paese faceva bocciare un cammello per il
+# Marocco («potrebbe essere Dubai») e aggiungere bandiere a caso per farsi capire.
+CIECO = """Questa è l'icona sulla copertina di una guida di viaggio. Cosa raffigura? Dillo in poche parole, come lo diresti a un amico («un cammello», «un acquedotto romano», «una padella di paella»): "cosa". E quanto ne sei sicuro da 1 a 10: "sicurezza"."""
+
+SCHEMA_SOGGETTO = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["cosa", "sicurezza"],
+    "properties": {"cosa": {"type": "string"}, "sicurezza": {"type": "integer"}},
+}
+
+
+def _visto(cieco: dict) -> str:
+    """Cosa ha visto il lettore alla cieca (anche nei giri salvati prima, che avevano «luogo»)."""
+    return str(cieco.get("cosa") or cieco.get("luogo") or "")
 
 
 def _giudizio_istruzioni(nome: str, luogo: str, cieco: dict) -> str:
-    return f"""Questa è la copertina di una guida di viaggio per {luogo}. Lo stile della collana è fisso: un fondo di colore pieno, il nome del luogo in grande in alto, l'anno, un'icona piatta al centro e le scritte piccole in basso. L'icona dovrebbe essere: {nome}.
+    return f"""Questa è la copertina di una guida di viaggio per {luogo}. Lo stile della collana è fisso: un fondo di colore pieno, il nome del luogo in grande in alto («{luogo}»), l'anno, un'icona piatta al centro e le scritte piccole in basso. L'icona dovrebbe essere: {nome}.
 
-Un lettore l'ha guardata con il titolo coperto, senza sapere cosa doveva essere, e ha detto: «{cieco.get("luogo")}» (sicurezza {cieco.get("sicurezza")}/10).
+Un lettore ha guardato l'icona senza sapere cosa doveva essere e ha detto che raffigura: «{_visto(cieco)}» (sicurezza {cieco.get("sicurezza")}/10).
 
-Si giudicano l'icona e i colori; l'impaginazione e i caratteri sono fissi e non sono difetti. Il compito della copertina: chi la guarda deve pensare subito a {luogo}, e volerla tenere sullo scaffale.
+Chi guarda questa copertina sa già che è una guida di {luogo}: il titolo è lì sopra, e il libro l'ha comprato per quel viaggio. L'icona non deve far indovinare il paese da sola: deve raffigurare bene il suo soggetto, e il soggetto deve appartenere a quel viaggio. Che esista anche altrove non è un difetto: un cammello per il Marocco va benissimo anche se i cammelli ci sono anche a Dubai, la paella va bene per Valencia anche se la si mangia in tutta la Spagna, l'acquedotto per Segovia anche se di acquedotti romani ce ne sono altri. È un difetto solo se il soggetto richiama chiaramente un ALTRO posto (la Tour Eiffel su una guida di Roma) o se non c'entra con questo viaggio.
+
+Si giudicano l'icona e i colori; l'impaginazione e i caratteri sono fissi e non sono difetti.
 - "sembra": cosa raffigura a prima vista, in poche parole.
-- "riconoscibile": true se il lettore ha nominato {luogo} (o la stessa città, regione o paese) con sicurezza almeno 6; oppure se l'icona raffigura chiaramente {nome} e {nome} è un simbolo che chiunque associa a {luogo}.
-- "voto": da 1 a 10. 9–10: un manifesto di viaggio da appendere, pulito e allegro; 8: chiaro e piacevole, piccoli difetti; 6–7: si capisce solo sapendolo, oppure è goffo; sotto 6: sembra altro, o è brutto.
-- "problemi": i difetti concreti che si possono correggere nel disegno, ognuno con il punto dove sta e cosa fare: proporzioni sbagliate, pezzi staccati o sovrapposti male, forme che sembrano altro, dettagli troppo piccoli, l'icona che si confonde col fondo, troppi colori o colori che stonano, il titolo che si legge male sul fondo, un'aria da clipart. Vuoto se non ce ne sono."""
+- "riconoscibile": true se il soggetto si capisce (il lettore l'ha detto, o qualcosa di equivalente: «un dromedario» per «un cammello»; oppure chiunque, sapendo che è {nome}, lo vede subito) E il soggetto appartiene al viaggio a {luogo}.
+- "voto": da 1 a 10. 9–10: un manifesto di viaggio da appendere, pulito e allegro; 8: chiaro e piacevole, piccoli difetti; 6–7: si capisce a fatica, oppure è goffo; sotto 6: sembra altro, o è brutto.
+- "problemi": i difetti concreti che si possono correggere nel disegno, ognuno con il punto dove sta e cosa fare: proporzioni sbagliate, pezzi staccati o sovrapposti male, forme che sembrano altro, dettagli troppo piccoli, l'icona che si confonde col fondo, troppi colori o colori che stonano, il titolo che si legge male sul fondo, un'aria da clipart. Non chiedere mai di aggiungere bandiere, scritte o simboli per far capire il paese: lo dice il titolo. Vuoto se non ce ne sono."""
 
 
 def _forma_pulita(f: dict) -> dict:
@@ -278,7 +297,7 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
     voce è None se il viaggio non ha un simbolo o se nessun disegno ha passato il giudice.
     `ultima` è l'ultimo disegno valido, anche bocciato ({voce, titolo, png}): per
     farlo vedere a chi sceglie a mano. `indicazione` orienta la scelta del soggetto."""
-    from src.disegno_copertina import SCHEMA_CIECO, SCHEMA_GIUDIZIO, _chiama, _immagine
+    from src.disegno_copertina import SCHEMA_GIUDIZIO, _chiama, _immagine
 
     messaggi = [{"role": "user", "content": _istruzioni(brief, libro, libreria, indicazione)}]
     costo, giri, migliore, rifiniture, ultima = 0.0, [], None, 0, None
@@ -307,7 +326,7 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
                 "la guardano il lettore alla cieca e il critico…")
         png = png_fronte(brief, libro, progetto, coperto=True)
         _, cieco, c = _chiama(client, [{"role": "user", "content": [
-            _immagine(png), {"type": "text", "text": CIECO}]}], SCHEMA_CIECO, 4000, effort="low")
+            _immagine(png), {"type": "text", "text": CIECO}]}], SCHEMA_SOGGETTO, 4000, effort="low")
         costo += c
         png = png_fronte(brief, libro, progetto)
         _, giudizio, c = _chiama(client, [{"role": "user", "content": [
@@ -322,7 +341,7 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
         passa = bool(giudizio.get("riconoscibile")) and voto >= config.COPERTINA_VOTO_MIN
         giri.append({"giro": giro, "voto": voto, "alla_cieca": cieco, "sembra": giudizio.get("sembra"),
                      "problemi": giudizio.get("problemi") or []})
-        _avanza(f"Icona al volo, giro {giro}: {voce['nome']}; alla cieca «{cieco.get('luogo')}» "
+        _avanza(f"Icona al volo, giro {giro}: {voce['nome']}; alla cieca «{_visto(cieco)}» "
                 f"({cieco.get('sicurezza')}/10); voto {voto}{' (passa)' if passa else ''}; "
                 f"difetti: {'; '.join(giudizio.get('problemi') or []) or 'nessuno'}.")
         problemi = "\n".join(f"- {p}" for p in giudizio.get("problemi") or []) or "- (nessuno elencato)"

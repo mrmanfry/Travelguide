@@ -118,9 +118,9 @@ def _didascalia(v: dict | None, lettera: str, indice: int) -> str:
         return f"<b>{lettera}</b> · {html.escape(etichetta)}<br><span class='no'>non riuscita</span>"
     ultimo = next((g for g in reversed(v.get("giri") or []) if "voto" in g), {})
     cieca = ultimo.get("alla_cieca") or {}
-    stato = "" if v.get("passata") else "<br><span class='no'>il lettore non l'ha riconosciuta</span>"
+    stato = "" if v.get("passata") else "<br><span class='no'>bocciata dal critico</span>"
     return (f"<b>{lettera}</b> · {html.escape(v['voce'].get('nome', ''))}<br>"
-            f"<span class='piccolo'>{html.escape(etichetta)} · alla cieca «{html.escape(str(cieca.get('luogo', '')))}» "
+            f"<span class='piccolo'>{html.escape(etichetta)} · alla cieca «{html.escape(ic._visto(cieca))}» "
             f"{cieca.get('sicurezza', '')}/10 · voto {ultimo.get('voto', '')}</span>{stato}")
 
 

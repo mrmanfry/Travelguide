@@ -20,7 +20,7 @@ def test_ogni_meta_ha_un_brief_valido():
 
 
 def test_una_variante_porta_la_sua_indicazione(uscita):
-    client = ClientFinto([], [ISLANDA, {"luogo": "Islanda", "sicurezza": 9}, _giudizio(8)])
+    client = ClientFinto([], [ISLANDA, {"cosa": "una pulcinella di mare", "sicurezza": 9}, _giudizio(8)])
     v = vi.disegna_variante(client, "islanda", 1)
     assert v["passata"] and v["lettera"] == "B" and v["png"] and v["voce"]["nome"] == "La pulcinella di mare"
     prompt = client.flussi[0]["messages"][0]["content"]
@@ -32,7 +32,7 @@ def test_bozza_non_riconosciuta_si_vede_lo_stesso(uscita, monkeypatch):
     from src import config
 
     monkeypatch.setattr(config, "COPERTINA_GIRI", 1)
-    client = ClientFinto([], [ISLANDA, {"luogo": "un pinguino", "sicurezza": 3}, _giudizio(5, ["sembra un pinguino"])])
+    client = ClientFinto([], [ISLANDA, {"cosa": "un pinguino", "sicurezza": 3}, _giudizio(5, ["sembra un pinguino"])])
     v = vi.disegna_variante(client, "islanda", 0)
     assert not v["passata"] and v["voce"] and v["png"]
 
@@ -55,7 +55,7 @@ def test_foglio_una_pagina_per_meta(uscita):
     pagine = pypdf.PdfReader(str(pdf)).pages
     assert len(pagine) == 2
     testo = pagine[0].extract_text()
-    assert "Islanda" in testo and "non l'ha riconosciuta" in testo and "non riuscita" in testo.replace("\n", " ")
+    assert "Islanda" in testo and "bocciata dal critico" in testo and "non riuscita" in testo.replace("\n", " ")
 
 
 def test_scelte_e_approvazione(uscita):
