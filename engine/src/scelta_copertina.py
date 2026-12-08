@@ -1,5 +1,9 @@
 """Quale copertina illustrata ha un libro: il soggetto, l'atmosfera, il titolo.
 
+(Da dicembre 2026 la collana ha la copertina «manifesto», con un'icona:
+src/icona_copertina.py e src/copertina_pop.py. Quella qui sotto, con la sagoma
+in controluce, resta per i libri di prima e per i viaggi senza un'icona.)
+
 I soggetti stanno nella libreria (stampa/sagome/libreria.json): sagome curate
 a mano e approvate, non disegnate al momento. Qui si sceglie soltanto:
 
@@ -168,12 +172,34 @@ def scelta_del_modello(client, brief, libro: dict, libreria: dict) -> tuple[dict
 
 
 def prepara_copertina(brief, libro: dict, client=None, rifai: bool = False) -> dict | None:
-    """Sceglie la copertina e la salva in copertina.json. Ritorna il progetto, o None."""
+    """Sceglie la copertina e la salva in copertina.json. Ritorna il progetto, o None.
+
+    Con lo stile «pop» (config.COPERTINA_STILE) prima l'icona: dalla libreria o
+    disegnata al volo (src/icona_copertina.py). Se non c'è, la sagoma in
+    controluce della libreria, senza un secondo disegno al volo: l'icona ci ha
+    già provato. Se non c'è nemmeno quella, resta la copertina con la mappa.
+    """
     from src.copertina_illustrata import valida_progetto
 
     js = file_copertina(brief.brief_id)
     if js.exists() and not rifai:
         return progetto_copertina(brief.brief_id)
+    costo_icona, sagoma_al_volo, icona = 0.0, config.COPERTINA_AL_VOLO, None
+    if config.COPERTINA_STILE == "pop":
+        from src.icona_copertina import prepara_pop
+
+        try:
+            icona = prepara_pop(brief, libro, client, cartella_giri=js.parent / "copertina_giri")
+        except Exception as exc:
+            print(f"Copertina: l'icona non è riuscita ({exc!r}).", file=sys.stderr)
+        if icona and icona["progetto"]:
+            _salva(js, {"stile": "pop", **{k: icona[k] for k in ("scelta", "scelto_da", "costo_usd", "disegno", "progetto")}})
+            print(f"Copertina: icona {icona['scelta']['icona']} ({icona['progetto']['nome']}), "
+                  f"«{icona['scelta']['titolo']}» (scelta: {icona['scelto_da']}).")
+            return icona["progetto"]
+        costo_icona = (icona or {}).get("costo_usd") or 0.0
+        sagoma_al_volo = False
+        print("Copertina: nessuna icona per questo viaggio, provo le sagome della libreria.")
     libreria = libreria_completa()
     if not libreria:
         return None
@@ -186,7 +212,7 @@ def prepara_copertina(brief, libro: dict, client=None, rifai: bool = False) -> d
             print(f"Copertina: la scelta del modello non è riuscita ({exc!r}), scelgo io.", file=sys.stderr)
     if scelta is None:
         scelta, da = scelta_del_motore(brief, libreria), "motore"
-    if not (scelta and scelta.get("soggetto")) and client is not None and config.COPERTINA_AL_VOLO:
+    if not (scelta and scelta.get("soggetto")) and client is not None and sagoma_al_volo:
         # Nessun soggetto per questo viaggio: si disegna, e se il disegno non
         # passa il giudice resta la mappa.
         from src.disegno_copertina import _registra, chiave_libera, disegna_soggetto
@@ -212,12 +238,18 @@ def prepara_copertina(brief, libro: dict, client=None, rifai: bool = False) -> d
         if errori:
             print(f"Copertina: progetto non valido ({errori}), resta la mappa.", file=sys.stderr)
             progetto = None
-    js.parent.mkdir(parents=True, exist_ok=True)
-    js.write_text(json.dumps({"scelta": scelta, "scelto_da": da, "costo_usd": round(costo, 4),
-                              "disegno": disegno, "progetto": progetto}, ensure_ascii=False, indent=1),
-                  encoding="utf-8")
+    dati = {"scelta": scelta, "scelto_da": da, "costo_usd": round(costo + costo_icona, 4),
+            "disegno": disegno, "progetto": progetto}
+    if icona:
+        dati["icona"] = {"scelta": icona["scelta"], "disegno": icona["disegno"], "costo_usd": icona["costo_usd"]}
+    _salva(js, dati)
     if progetto:
         print(f"Copertina: {scelta['soggetto']}, atmosfera {scelta['atmosfera']}, «{scelta['titolo']}» (scelta: {da}).")
     else:
         print("Copertina: nessun soggetto della libreria per questo viaggio, resta la mappa.")
     return progetto
+
+
+def _salva(js: Path, dati: dict) -> None:
+    js.parent.mkdir(parents=True, exist_ok=True)
+    js.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")

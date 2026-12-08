@@ -18,6 +18,9 @@
 @font-face { font-family: "Archivo libro"; src: url("fonts/Archivo-Regular.ttf"); font-weight: 400; }
 @font-face { font-family: "Archivo libro"; src: url("fonts/Archivo-Medium.ttf"); font-weight: 500; }
 @font-face { font-family: "Archivo libro"; src: url("fonts/Archivo-SemiBold.ttf"); font-weight: 600; }
+/* Solo per la copertina «manifesto» (src/copertina_pop.py): nel PDF finiscono solo i font usati. */
+@font-face { font-family: "Archivo pesante"; src: url("fonts/Archivo-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: "Archivo pesante"; src: url("fonts/Archivo-Black.ttf"); font-weight: 900; }
 
 :root {
   --carta:        #fffdf9;

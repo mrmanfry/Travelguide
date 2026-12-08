@@ -595,6 +595,36 @@ def ordina_stampa(job_id: str, richiesta: dict, base_url: str) -> dict:
     volumes={"/data": output_volume},
     secrets=[anthropic_secret],
     timeout=30 * 60,
+    cpu=1.0,
+    memory=2048,
+)
+def rifai_copertina(job_id: str) -> str:
+    """Rifà la copertina di un libro finito con lo stile di oggi, e il suo libro.pdf.
+
+    Per i libri fatti prima della copertina «manifesto»:
+        modal run modal_app.py::rifai_copertina --job-id <id>
+    Poi «Rifai i PDF» dalla pagina admin prepara i file di stampa con la
+    copertina nuova. Gli ordini già partiti non cambiano: i loro file restano
+    quelli. Torna la copertina scelta, come stringa JSON.
+    """
+    import json
+    import os
+    import re
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", job_id):
+        raise ValueError("job_id non valido")
+    genera_mappe.local(job_id, False, ["copertina"])
+    with open(os.path.join(OUTPUT_ROOT, job_id, "copertina.json"), encoding="utf-8") as f:
+        dati = json.load(f)
+    return json.dumps({k: dati.get(k) for k in ("stile", "scelta", "scelto_da", "costo_usd", "disegno")},
+                      ensure_ascii=False, indent=1)
+
+
+@app.function(
+    image=engine_image,
+    volumes={"/data": output_volume},
+    secrets=[anthropic_secret],
+    timeout=30 * 60,
     memory=2048,
 )
 def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo") -> str:

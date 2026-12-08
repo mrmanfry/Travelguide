@@ -87,6 +87,10 @@ MODEL_COPERTINA = "claude-opus-5-5"
 EFFORT_COPERTINA = "high"
 COPERTINA_GIRI = 3
 COPERTINA_VOTO_MIN = 8
+# Lo stile della copertina dei libri nuovi: "pop" (il manifesto: colore pieno,
+# luogo in grande, un'icona) oppure "illustrata" (cielo e sagoma in controluce).
+# I libri già fatti tengono la loro: lo stile è scritto nel loro copertina.json.
+COPERTINA_STILE = os.environ.get("GUIDE_COPERTINA_STILE", "pop").strip() or "pop"
 MAX_TOKENS_MAPPE = 6000
 MAPPE_MAX_LUOGHI = 30       # oltre, la legenda non sta in una pagina
 MAPPE_MIN_LUOGHI = 4        # sotto, una pagina di mappa non orienta nessuno

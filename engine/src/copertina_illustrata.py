@@ -236,9 +236,17 @@ body {{ position: relative; width: {larghezza:.3f}mm; height: {altezza:.3f}mm; c
 
 def scrivi_copertina(brief: Brief, libro: dict, dorso_mm: float, progetto: dict,
                      destinazione: Path, solo_fronte: bool = False) -> Path:
-    """La copertina in PDF: distesa per la tipografia, o il solo fronte per il PDF."""
+    """La copertina in PDF: distesa per la tipografia, o il solo fronte per il PDF.
+
+    È la porta di tutte le copertine con un progetto: quella «manifesto»
+    (progetto["stile"] == "pop") la disegna src/copertina_pop.py.
+    """
     from weasyprint import HTML
 
+    if progetto.get("stile") == "pop":
+        from src.copertina_pop import scrivi_copertina as scrivi_pop
+
+        return scrivi_pop(brief, libro, dorso_mm, progetto, destinazione, solo_fronte=solo_fronte)
     errori = valida_progetto(progetto)
     if errori:
         raise ValueError("Progetto di copertina non valido: " + "; ".join(errori))

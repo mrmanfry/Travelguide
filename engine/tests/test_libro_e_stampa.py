@@ -25,7 +25,8 @@ def mm(pagina):
 
 @pytest.fixture
 def con_copertina(uscita, brief):
-    assert sc.prepara_copertina(brief, {"capitoli": []}) is not None  # Lisbona → Torre di Belém, scelta del motore
+    p = sc.prepara_copertina(brief, {"capitoli": []})  # Lisbona → il pastel de nata, scelta del motore
+    assert p and p["stile"] == "pop"
     return brief
 
 

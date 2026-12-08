@@ -14,6 +14,12 @@ from src.copertina_illustrata import scrivi_copertina, valida_progetto
 from tests.conftest import brief_dict, controlla_messages, controlla_stream_beta, risposta
 
 
+@pytest.fixture(autouse=True)
+def stile_illustrato(monkeypatch):
+    """Qui si prova la copertina con la sagoma; quella con l'icona ha test_copertina_pop.py."""
+    monkeypatch.setattr(config, "COPERTINA_STILE", "illustrata")
+
+
 def _tutte():
     candidati = json.loads((config.ENGINE_ROOT / "stampa" / "sagome" / "candidati.json").read_text(encoding="utf-8"))
     return {**candidati, **sc.carica_libreria()}

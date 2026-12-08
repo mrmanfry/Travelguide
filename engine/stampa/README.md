@@ -5,6 +5,37 @@ foglio di stile e cambia il libro, senza toccare Python.
 
 * `libro.css` — tutto: formato, margini, caratteri, colori, box, testatine.
 * `fonts/` — EB Garamond e Archivo (licenza SIL OFL, incorporabili nel PDF).
+  Archivo ExtraBold e Black servono solo al titolo della copertina «manifesto»:
+  sono istanze statiche (peso 800 e 900) del font variabile di Google Fonts,
+  con tutte le lettere accentate dell'Europa centrale e dell'Est.
+* `icone/libreria.json` — le icone della copertina «manifesto», riviste a mano.
+* `sagome/` — le sagome della copertina illustrata di prima (cielo e controluce).
+
+## La copertina «manifesto»
+
+Un colore pieno su tutto il libro, il luogo in grande (Archivo Black, maiuscolo),
+l'anno, e un'icona piatta al centro: il taxi per New York, il Fuji per il
+Giappone, il pastel de nata per Lisbona. In basso «per …» e il marchio; sul
+retro l'attacco dell'introduzione, la dedica e le date.
+
+* **Il titolo riempie la riga.** Il corpo si calcola misurando le lettere sul
+  font, fino a 62 punti; se il nome è lungo va a capo tra le parole, nel punto
+  che lascia le righe più equilibrate.
+* **I fondi sono una tavolozza chiusa** (`FONDI` in `src/copertina_pop.py`):
+  toni pieni ma non al neon, che in quadricromia restano loro.
+* **Il contrasto si controlla.** Titolo e anno almeno 3:1 sul fondo; le scritte
+  piccole prendono un colore che arriva a 4,5:1.
+* **L'icona è fatta di forme, non di SVG libero**: tracciati, cerchi, ellissi,
+  rettangoli, linee e scritte brevi, coi loro numeri validati. Nel PDF finisce
+  solo quello che il motore costruisce.
+* **Se il viaggio non ha un'icona in libreria**, Opus la disegna; un lettore la
+  guarda col titolo coperto e un critico la vota, fino a tre giri
+  (`src/icona_copertina.py`). Le icone riuscite si riusano per il libro dopo.
+  Se nessuna passa, resta la copertina illustrata o quella con la mappa.
+
+Lo stile dei libri nuovi lo decide `GUIDE_COPERTINA_STILE` (`pop` o
+`illustrata`); i libri già fatti tengono il loro. Per rifare la copertina di un
+libro finito: `modal run modal_app.py::rifai_copertina --job-id <id>`.
 
 ## Le scelte, e perché
 
