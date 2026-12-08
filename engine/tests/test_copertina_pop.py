@@ -270,3 +270,12 @@ def test_di_solito_niente_rifinitura(uscita):
         GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8, ["la prua è corta"])])
     assert sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
     assert len(client.flussi) == 3                              # passa al primo giro, e resta quella
+
+
+def test_vince_la_libreria_sulle_icone_disegnate(uscita):
+    disegnata = {**ic._voce(GONDOLA), "nome": "La Tour Eiffel", "luoghi": ["Parigi"], "fondo": cp.FONDI["cobalto"],
+                 "colore_titolo": "#FFCB05", "colore_anno": "#FFF8EE"}
+    ic._registra("la_tour_eiffel", disegnata, None)
+    icone = ic.icone_complete()
+    assert "tour_eiffel" in icone and "la_tour_eiffel" not in icone
+    assert ic.scelta_del_motore(_brief("Parigi", "par"), icone)["icona"] == "tour_eiffel"

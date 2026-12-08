@@ -66,8 +66,17 @@ def icone_complete() -> dict:
     Solo quelle che passano la validazione di oggi: un'icona disegnata con un
     fondo che la tavolozza non ha più si ridisegna, non si stampa.
     """
-    tutte = {**carica_disegnate(), **carica_icone()}
+    libreria = carica_icone()
+    # Prima la libreria, e un'icona disegnata con lo stesso soggetto di una
+    # della libreria non si offre: vince quella scelta a mano.
+    nomi = {_nome(v) for v in libreria.values()}
+    disegnate = {k: v for k, v in carica_disegnate().items() if k not in libreria and _nome(v) not in nomi}
+    tutte = {**libreria, **disegnate}
     return {k: v for k, v in tutte.items() if not valida_pop(componi(v, "Prova"))}
+
+
+def _nome(voce: dict) -> str:
+    return re.sub(r"[^a-z]", "", (voce.get("nome") or "").lower().replace("tour ", "torre "))
 
 
 def _registra(chiave: str, voce: dict, png: bytes | None) -> None:
