@@ -59,24 +59,87 @@ def test_foglio_una_pagina_per_meta(uscita):
 
 
 def test_scelte_e_approvazione(uscita):
-    assert vi.leggi_scelte("islanda=b, grecia=A") == {"islanda": "B", "grecia": "A"}
+    assert vi.leggi_scelte("islanda=b, andalusia=A+C") == {"islanda": "B", "andalusia": "AC"}
     for sbagliata in ("islanda=E", "atlantide=A", "islanda"):
         with pytest.raises(ValueError):
             vi.leggi_scelte(sbagliata)
     vi.salva_variante(_variante("islanda", 1))
     fatte = vi.approva({"islanda": "B"})
-    assert fatte == [{"chiave": "islanda", "lettera": "B", "nome": "La pulcinella di mare"}]
-    voce = ic.carica_disegnate()["islanda"]
-    assert voce["approvata"] and "Reykjavík" in voce["luoghi"] and voce["variante"] == "B"
-    assert json.loads((uscita / "_icone_varianti" / "approvate.json").read_text())["islanda"]["nome"]
+    assert fatte == [{"chiave": "islanda_b", "lettera": "B", "nome": "La pulcinella di mare", "dove": []}]
+    voce = ic.carica_disegnate()["islanda_b"]
+    assert voce["approvata"] and "Reykjavík" in voce["luoghi"] and voce["variante"] == "B" and voce["meta"] == "islanda"
+    assert json.loads((uscita / "_icone_varianti" / "approvate.json").read_text())["islanda_b"]["nome"]
     # Viene prima delle disegnate al volo, e il motore la sceglie per un viaggio lì.
     ic._registra("un_geyser", {**ic._voce(ISLANDA), "nome": "Un geyser", "luoghi": ["Islanda"]}, None)
     icone = ic.icone_complete()
-    assert list(icone).index("islanda") < list(icone).index("un_geyser")
-    assert ic.scelta_del_motore(vi.brief_di("islanda"), icone)["icona"] == "islanda"
+    assert list(icone).index("islanda_b") < list(icone).index("un_geyser")
+    assert ic.scelta_del_motore(vi.brief_di("islanda"), icone)["icona"] == "islanda_b"
+    # Una nuova scelta per la stessa meta prende il posto di quella di prima.
+    vi.salva_variante(_variante("islanda", 2))
+    vi.approva({"islanda": "C"})
+    assert "islanda_b" not in ic.carica_disegnate() and "islanda_c" in ic.carica_disegnate()
     with pytest.raises(ValueError):
         vi.salva_variante({**_variante("grecia", 0), "voce": None})
         vi.approva({"grecia": "A"})                                       # non riuscita: non si approva
+
+
+MEZQUITA = {**ISLANDA, "nome": "L'arco della Mezquita", "luoghi": ["Andalusia", "Spagna"], "titolo": "Andalusia"}
+
+
+def test_piu_icone_per_meta_e_il_luogo_preciso(uscita):
+    """La Mezquita solo per i viaggi che passano da Cordova: anche quando la sceglie Sonnet."""
+    from schema.brief import Brief
+    from tests.conftest import brief_dict
+
+    for i, voce in ((0, MEZQUITA), (1, {**ISLANDA, "nome": "Il ventaglio", "luoghi": ["Andalusia"]})):
+        senza_dove = {k: x for k, x in ic._voce(voce).items() if k != "dove"}    # bozze di prima di «dove»
+        vi.salva_variante({**_variante("andalusia", i), "voce": senza_dove})
+    client = ClientFinto(['{"dove": ["Cordova", "Córdoba"]}', '{"dove": []}'])     # le bozze di prima, senza «dove»
+    fatte = vi.approva({"andalusia": "AB"}, client=client)
+    assert [f["dove"] for f in fatte] == [["Cordova", "Córdoba"], []]
+
+    def viaggio(*tappe):
+        return Brief.model_validate({**brief_dict("and"), "tappe": [
+            {"ordine": i + 1, "luogo": t, "notti": 2} for i, t in enumerate(tappe)]})
+
+    icone = ic.icone_complete()
+    assert ic.pertinente(icone["andalusia_a"], viaggio("Siviglia", "Córdoba"))
+    assert not ic.pertinente(icone["andalusia_a"], viaggio("Siviglia", "Granada"))
+    assert ic.pertinente(icone["andalusia_b"], viaggio("Siviglia", "Granada"))
+    # Sonnet sceglie la Mezquita per un viaggio senza Cordova: il motore non la usa.
+    scelta = ClientFinto(['{"icona": "andalusia_a", "titolo": "Andalusia"}'])
+    esito = ic.prepara_pop(viaggio("Siviglia", "Granada"), {"capitoli": []}, scelta)
+    assert esito["scelta"]["icona"] == "andalusia_b"
+    assert "luogo preciso, si trova a: Cordova" in scelta.domande[0]["messages"][0]["content"]
+
+
+def test_le_varianti_di_una_meta_si_parlano(uscita):
+    """La seconda bozza sa cosa ha fatto la prima: fondo diverso, soggetto diverso."""
+    seconda = {**ISLANDA, "nome": "Il maglione islandese", "fondo": "notte", "colore_anno": "#FFCB05"}
+    client = ClientFinto([], [ISLANDA, {"cosa": "una pulcinella", "sicurezza": 9}, _giudizio(8),
+                              seconda, {"cosa": "un maglione", "sicurezza": 9}, _giudizio(8)])
+    fatte = vi.disegna_meta(client, "islanda", [0, 1])
+    assert [f["voce"]["nome"] for f in fatte] == ["La pulcinella di mare", "Il maglione islandese"]
+    disegni = [k for k in client.flussi if k["output_config"]["format"]["schema"] is ic.SCHEMA_ICONA]
+    secondo = disegni[1]["messages"][0]["content"]
+    assert "A: La pulcinella di mare su fondo rosso" in secondo and "fondo diverso" in secondo
+    assert "«Islanda»" in secondo and "Reykjavík (2 notti)" in secondo
+
+
+def test_regole_del_disegno():
+    for frase in ("mai una scena", "TUK TUK", "niente rosa a Marrakech", "Mezquita solo se si passa da Cordova",
+                  "Da 3 a 25 forme"):
+        assert frase in ic.REGOLE + ic.REGOLA_LUOGO, frase
+    assert "Madrid con Toledo e Segovia è «Madrid»" in ic.REGOLA_TITOLO
+    assert "dove" in ic.SCHEMA_ICONA["required"]
+    g = ic._giudizio_istruzioni("L'arco", "Andalusia", {"cosa": "un arco"}, "Siviglia (3 notti), Granada (2 notti)")
+    assert "Le tappe del viaggio: Siviglia (3 notti)" in g
+
+
+def test_titolo_del_motore_la_base_del_viaggio():
+    b = vi.brief_di("madrid")
+    assert ic._titolo_del_motore(b, {"luoghi": ["Spagna"]}) == "Madrid"
+    assert ic._titolo_del_motore(vi.brief_di("thailandia"), {"luoghi": ["Thailandia"]}) == "Thailandia"
 
 
 def test_ripresa_e_mete_presenti(uscita):

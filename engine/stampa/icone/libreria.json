@@ -269,6 +269,11 @@
      3
     ]
    }
+  ],
+  "dove": [
+   "New York",
+   "Manhattan",
+   "Brooklyn"
   ]
  },
  "fuji": {
@@ -307,6 +312,14 @@
     "colore": "#FFFFFF",
     "d": "M84,66 Q100,56 116,66 L131,88 L120,82 L110,93 L100,83 L90,93 L80,82 L69,88 Z"
    }
+  ],
+  "dove": [
+   "Tokyo",
+   "Hakone",
+   "Monte Fuji",
+   "Kawaguchiko",
+   "Fujikawaguchiko",
+   "Shizuoka"
   ]
  },
  "pastel_de_nata": {
@@ -508,7 +521,8 @@
      3
     ]
    }
-  ]
+  ],
+  "dove": []
  },
  "tour_eiffel": {
   "nome": "La Tour Eiffel",
@@ -670,6 +684,10 @@
      0.0
     ]
    }
+  ],
+  "dove": [
+   "Parigi",
+   "Paris"
   ]
  }
 }

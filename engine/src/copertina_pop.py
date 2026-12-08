@@ -76,7 +76,7 @@ PATH_RE = re.compile(r"^[MLCSQZ0-9\s,.\-]+$")
 SCRITTA_RE = re.compile(r"^[A-Z0-9 .'&\-]{1,8}$")
 NUMERI = {"cerchio": 3, "ellisse": 4, "rettangolo": 5, "linea": 5, "testo": 3}
 TIPI = ("tracciato", *NUMERI)
-MAX_FORME = 80
+MAX_FORME = 40     # oltre, un'icona non è più semplice: si vede che sono tante forme messe insieme
 
 PT = 25.4 / 72                       # millimetri in un punto tipografico
 MARGINE = 14.0                       # mm dal taglio: sinistra, destra e alto del fronte

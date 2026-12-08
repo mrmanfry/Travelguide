@@ -681,13 +681,14 @@ def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo", ridisegna: bool 
 @app.function(
     image=engine_image,
     secrets=[anthropic_secret],
-    timeout=60 * 60,
+    timeout=2 * 60 * 60,
     memory=2048,
-    max_containers=8,   # otto disegni alla volta: abbastanza veloce, senza sbattere sui limiti dell'API
+    max_containers=8,   # otto mete alla volta: abbastanza veloce, senza sbattere sui limiti dell'API
 )
-def disegna_variante_icona(chiave: str, indice: int) -> dict:
-    """Una bozza d'icona per una meta (src/varianti_icone.py). Non scrive sul
-    volume: torna tutto, PNG compreso, e varianti_icone raccoglie."""
+def disegna_varianti_meta(chiave: str, indici: list, precedenti: list) -> list:
+    """Le bozze d'icona di una meta, una dopo l'altra (src/varianti_icone.py):
+    ognuna sa cosa hanno fatto le altre, così vengono diverse. Non scrive sul
+    volume: torna tutto, PNG compresi, e varianti_icone raccoglie."""
     _prepara_ambiente()
     import os
 
@@ -695,15 +696,15 @@ def disegna_variante_icona(chiave: str, indice: int) -> dict:
     if chiave_api:
         os.environ["GUIDE_ENGINE_KEY"] = chiave_api
     from src.chapter_runner import make_client
-    from src.varianti_icone import disegna_variante
+    from src.varianti_icone import disegna_meta
 
-    return disegna_variante(make_client(), chiave, indice)
+    return [r if isinstance(r, dict) else repr(r) for r in disegna_meta(make_client(), chiave, indici, precedenti)]
 
 
 @app.function(
     image=engine_image,
     volumes={"/data": output_volume},
-    timeout=3 * 60 * 60,
+    timeout=4 * 60 * 60,
     memory=2048,
 )
 def varianti_icone(mete: str = "", quante: int = 4, rifai: bool = False) -> str:
@@ -715,11 +716,14 @@ def varianti_icone(mete: str = "", quante: int = 4, rifai: bool = False) -> str:
 
     Il PDF finisce in output/_icone_varianti/varianti.pdf: una pagina per meta,
     le copertine A, B, C, D affiancate. Poi si sceglie con approva_icone.
-    Ogni bozza si salva appena è pronta; se il giro si interrompe, rilanciandolo
-    riparte da quelle che mancano. Con --rifai le ridisegna tutte.
+    Le bozze di una meta si disegnano una dopo l'altra (ognuna con un fondo
+    diverso dalle altre), le mete otto alla volta. Ogni meta si salva appena
+    è pronta; se il giro si interrompe, rilanciandolo riparte da quelle che
+    mancano. Con --rifai le ridisegna tutte.
     """
     _prepara_ambiente()
-    from src.varianti_icone import DESTINAZIONI, INDICAZIONI, LETTERE, foglio, gia_fatta, salva_variante
+    from src.varianti_icone import (DESTINAZIONI, INDICAZIONI, LETTERE, foglio, gia_fatta, precedenti_di,
+                                    salva_variante)
 
     chiavi = [m.strip().lower() for m in mete.split(",") if m.strip()] or list(DESTINAZIONI)
     sconosciute = [c for c in chiavi if c not in DESTINAZIONI]
@@ -727,30 +731,35 @@ def varianti_icone(mete: str = "", quante: int = 4, rifai: bool = False) -> str:
         raise ValueError(f"Mete sconosciute: {sconosciute}. Quelle possibili: {', '.join(DESTINAZIONI)}")
     quante = max(1, min(int(quante), len(INDICAZIONI)))
     output_volume.reload()
-    tutti = [(c, i) for c in chiavi for i in range(quante)]
-    lavori = [(c, i) for c, i in tutti if rifai or not gia_fatta(c, LETTERE[i])]
-    print(f"Varianti: {len(chiavi)} mete × {quante} = {len(tutti)} bozze; già fatte {len(tutti) - len(lavori)}, "
-          f"da fare {len(lavori)}, otto alla volta…", flush=True)
+    lavori = []
+    for c in chiavi:
+        indici = [i for i in range(quante) if rifai or not gia_fatta(c, LETTERE[i])]
+        if indici:
+            lavori.append((c, indici, precedenti_di(c, indici)))
+    da_fare = sum(len(ix) for _, ix, _ in lavori)
+    print(f"Varianti: {len(chiavi)} mete × {quante}; da disegnare {da_fare} bozze, otto mete alla volta…", flush=True)
     costo, mancate, senza_credito = 0.0, [], False
-    for (c, i), r in zip(lavori, disegna_variante_icona.starmap(lavori, return_exceptions=True)):
-        if isinstance(r, BaseException) or not isinstance(r, dict):
-            senza_credito = senza_credito or "credit balance" in str(r)
-            print(f"  {c} {LETTERE[i]}: errore {r!r}", flush=True)
-            mancate.append(f"{c} {LETTERE[i]}")
-            if not gia_fatta(c, LETTERE[i]):   # una bozza buona di prima non si cancella
-                salva_variante({"chiave": c, "indice": i, "lettera": LETTERE[i], "passata": False, "voce": None,
-                                "titolo": DESTINAZIONI[c][0], "png": None, "giri": [], "costo_usd": 0.0})
-            output_volume.commit()
-            continue
-        salva_variante(r)
-        output_volume.commit()   # subito: se il giro si interrompe, questa resta
-        costo += r.get("costo_usd") or 0.0
-        nome = (r.get("voce") or {}).get("nome") or "nessuna"
-        stato = "riconosciuta" if r["passata"] else ("NON riconosciuta" if r.get("voce") else "non riuscita")
-        print(f"  {c} {r['lettera']}: {nome} ({stato}), ${r.get('costo_usd') or 0:.2f}", flush=True)
+    for (c, indici, _), risultati in zip(lavori, disegna_varianti_meta.starmap(lavori, return_exceptions=True)):
+        if not isinstance(risultati, list):
+            risultati = [repr(risultati)] * len(indici)
+        for i, r in zip(indici, risultati):
+            if not isinstance(r, dict):
+                senza_credito = senza_credito or "credit balance" in str(r)
+                print(f"  {c} {LETTERE[i]}: errore {r}", flush=True)
+                mancate.append(f"{c} {LETTERE[i]}")
+                if not gia_fatta(c, LETTERE[i]):   # una bozza buona di prima non si cancella
+                    salva_variante({"chiave": c, "indice": i, "lettera": LETTERE[i], "passata": False, "voce": None,
+                                    "titolo": DESTINAZIONI[c][0], "png": None, "giri": [], "costo_usd": 0.0})
+                continue
+            salva_variante(r)
+            costo += r.get("costo_usd") or 0.0
+            nome = (r.get("voce") or {}).get("nome") or "nessuna"
+            stato = "passata" if r["passata"] else ("bocciata dal critico" if r.get("voce") else "non riuscita")
+            print(f"  {c} {r['lettera']}: {nome} ({stato}), ${r.get('costo_usd') or 0:.2f}", flush=True)
+        output_volume.commit()   # subito: se il giro si interrompe, questa meta resta
     pdf = foglio(chiavi, quante)
     output_volume.commit()
-    riepilogo = (f"Fatto: {len(lavori) - len(mancate)} bozze nuove su {len(lavori)}, costo ${costo:.2f}.\n"
+    riepilogo = (f"Fatto: {da_fare - len(mancate)} bozze nuove su {da_fare}, costo ${costo:.2f}.\n"
                  f"Il foglio, con {len(chiavi)} mete: /output/_icone_varianti/{pdf.name}"
                  + (f"\nNon riuscite per errore: {', '.join(mancate)} (rilancia: riparte da queste)" if mancate else "")
                  + ("\nIL CREDITO ANTHROPIC È FINITO: ricaricalo su console.anthropic.com (Plans & Billing) "
@@ -790,23 +799,34 @@ def foglio_varianti(mete: str = "") -> str:
 @app.function(
     image=engine_image,
     volumes={"/data": output_volume},
+    secrets=[anthropic_secret],
     timeout=10 * 60,
 )
 def approva_icone(scelte: str) -> str:
     """Mette tra le icone del motore le varianti scelte nel foglio di varianti_icone.
 
-        modal run modal_app.py::approva_icone --scelte "islanda=B,thailandia=A"
+        modal run modal_app.py::approva_icone --scelte "islanda=B, andalusia=A+B+C"
 
-    Ogni libro su quella meta, da lì in poi, usa l'icona scelta. Le scelte
-    finiscono anche in output/_icone_varianti/approvate.json.
+    Più lettere per una meta: più icone, e per ogni libro il motore sceglie
+    quella che sta nelle sue tappe (la Mezquita solo se si passa da Cordova).
+    Una nuova scelta per una meta prende il posto di quella di prima. Le
+    scelte finiscono anche in output/_icone_varianti/approvate.json.
     """
     _prepara_ambiente()
+    import os
+
+    chiave_api = os.environ.get("GUIDE_ENGINE_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+    if chiave_api:
+        os.environ["GUIDE_ENGINE_KEY"] = chiave_api
+    from src.chapter_runner import make_client
     from src.varianti_icone import approva, leggi_scelte
 
     output_volume.reload()
-    fatte = approva(leggi_scelte(scelte))
+    fatte = approva(leggi_scelte(scelte), client=make_client())
     output_volume.commit()
-    riepilogo = "Approvate: " + "; ".join(f"{f['chiave']} = {f['lettera']} ({f['nome']})" for f in fatte)
+    riepilogo = "Approvate: " + "; ".join(
+        f"{f['chiave']} ({f['nome']}" + (f", solo per viaggi a {', '.join(f['dove'])})" if f["dove"] else ", ovunque)")
+        for f in fatte)
     print(riepilogo, flush=True)
     return riepilogo
 

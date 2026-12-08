@@ -22,6 +22,7 @@ from pathlib import Path
 from schema.brief import Brief
 from src import config
 from src import icona_copertina as ic
+from src.copertina_pop import FONDI
 
 LETTERE = "ABCD"
 
@@ -34,31 +35,31 @@ INDICAZIONI = [
     ("un altro soggetto",
      "disegna un monumento, un animale o un paesaggio del viaggio diverso dal simbolo più famoso, "
      "che si riconosca lo stesso."),
-    ("colori audaci",
-     "scegli tu il soggetto e osa con i colori: un fondo e un abbinamento che non ci si aspetta, "
-     "sempre ben leggibili."),
+    ("il migliore per te",
+     "scegli tu il soggetto che ti sembra il migliore per questa copertina, diverso da quelli già disegnati."),
 ]
 
-# Le mete della libreria curata: chiave -> (titolo sulla copertina, tappe del viaggio tipo).
+# Le mete della libreria curata: chiave -> (titolo sulla copertina, [(tappa, notti), ...]).
+# Le notti dicono la base del viaggio: Madrid con due gite è un viaggio a Madrid.
 # Giappone, New York, Parigi e Portogallo hanno già la loro icona in libreria.
 DESTINAZIONI = {
-    "usa_ovest": ("California", ["Los Angeles", "Grand Canyon", "Monument Valley", "Las Vegas", "Yosemite",
-                                 "San Francisco"]),
-    "thailandia": ("Thailandia", ["Bangkok", "Chiang Mai", "Krabi", "Koh Samui"]),
-    "marocco": ("Marocco", ["Marrakech", "Fès", "Merzouga", "Essaouira"]),
-    "vietnam": ("Vietnam", ["Hanoi", "Baia di Halong", "Hoi An", "Ho Chi Minh"]),
-    "messico": ("Messico", ["Città del Messico", "Mérida", "Chichén Itzá", "Tulum"]),
-    "egitto": ("Egitto", ["Il Cairo", "Giza", "Luxor", "Assuan"]),
-    "islanda": ("Islanda", ["Reykjavík", "Vík", "Jökulsárlón", "Akureyri"]),
-    "andalusia": ("Andalusia", ["Siviglia", "Granada", "Cordova", "Ronda"]),
-    "scozia": ("Scozia", ["Edimburgo", "Highlands", "Isola di Skye"]),
-    "norvegia": ("Norvegia", ["Oslo", "Bergen", "Fiordi", "Lofoten"]),
-    "irlanda": ("Irlanda", ["Dublino", "Galway", "Scogliere di Moher", "Dingle"]),
-    "grecia": ("Grecia", ["Atene", "Santorini", "Naxos", "Milos"]),
-    "londra": ("Londra", ["Londra"]),
-    "barcellona": ("Barcellona", ["Barcellona"]),
-    "amsterdam": ("Amsterdam", ["Amsterdam"]),
-    "madrid": ("Madrid", ["Madrid", "Toledo", "Segovia"]),
+    "usa_ovest": ("California", [("Los Angeles", 3), ("Grand Canyon", 1), ("Monument Valley", 1), ("Las Vegas", 2),
+                                 ("Yosemite", 2), ("San Francisco", 3)]),
+    "thailandia": ("Thailandia", [("Bangkok", 3), ("Chiang Mai", 3), ("Krabi", 3), ("Koh Samui", 3)]),
+    "marocco": ("Marocco", [("Marrakech", 3), ("Fès", 2), ("Merzouga", 1), ("Essaouira", 2)]),
+    "vietnam": ("Vietnam", [("Hanoi", 3), ("Baia di Halong", 1), ("Hoi An", 3), ("Ho Chi Minh", 3)]),
+    "messico": ("Messico", [("Città del Messico", 3), ("Mérida", 2), ("Chichén Itzá", 1), ("Tulum", 3)]),
+    "egitto": ("Egitto", [("Il Cairo", 3), ("Luxor", 2), ("Crociera sul Nilo", 3), ("Assuan", 1)]),
+    "islanda": ("Islanda", [("Reykjavík", 2), ("Vík", 1), ("Jökulsárlón", 1), ("Akureyri", 2), ("Snæfellsnes", 1)]),
+    "andalusia": ("Andalusia", [("Siviglia", 3), ("Cordova", 1), ("Granada", 2), ("Ronda", 1)]),
+    "scozia": ("Scozia", [("Edimburgo", 3), ("Highlands", 2), ("Isola di Skye", 2)]),
+    "norvegia": ("Norvegia", [("Oslo", 2), ("Bergen", 2), ("Fiordi", 3), ("Lofoten", 3)]),
+    "irlanda": ("Irlanda", [("Dublino", 3), ("Galway", 2), ("Scogliere di Moher", 1), ("Dingle", 2)]),
+    "grecia": ("Grecia", [("Atene", 2), ("Santorini", 3), ("Naxos", 3), ("Milos", 2)]),
+    "londra": ("Londra", [("Londra", 5)]),
+    "barcellona": ("Barcellona", [("Barcellona", 5)]),
+    "amsterdam": ("Amsterdam", [("Amsterdam", 4)]),
+    "madrid": ("Madrid", [("Madrid", 5), ("Toledo", 0), ("Segovia", 0)]),
 }
 
 
@@ -70,21 +71,67 @@ def brief_di(chiave: str) -> Brief:
     _, tappe = DESTINAZIONI[chiave]
     return Brief.model_validate({
         "brief_id": f"_icone_varianti/{chiave}", "date": {"inizio": "2027-05-10", "fine": "2027-05-20"},
-        "tappe": [{"ordine": i + 1, "luogo": t, "notti": 2} for i, t in enumerate(tappe)],
+        "tappe": [{"ordine": i + 1, "luogo": t, "notti": n} for i, (t, n) in enumerate(tappe)],
         "viaggiatori": {"nomi": []}})
 
 
-def disegna_variante(client, chiave: str, indice: int) -> dict:
+def disegna_variante(client, chiave: str, indice: int, precedenti: list[dict] = ()) -> dict:
     """Una bozza: il disegno al volo con l'indicazione `indice`. Niente sul volume:
-    torna tutto, PNG compreso, e chi raccoglie scrive."""
+    torna tutto, PNG compreso, e chi raccoglie scrive.
+
+    `precedenti`: le varianti già disegnate per questa meta ({lettera, nome, fondo}),
+    perché questa venga diversa: un altro fondo, e se si può un altro soggetto.
+    """
     titolo_meta, _ = DESTINAZIONI[chiave]
-    esito = ic.disegna_icona(client, brief_di(chiave), {"capitoli": []}, ic.carica_icone(),
-                             indicazione=INDICAZIONI[indice][1])
+    indicazione = INDICAZIONI[indice][1] + f" Il titolo della copertina è «{titolo_meta}»: scrivi questo in \"titolo\"."
+    if precedenti:
+        gia = "; ".join(f"{p['lettera']}: {p['nome']} su fondo {p.get('fondo_nome') or p.get('fondo')}" for p in precedenti)
+        indicazione += (f" Per questa meta sono già state disegnate altre varianti ({gia}): usa un fondo diverso da "
+                        "tutti questi (sempre del carattere del luogo), e un soggetto diverso se l'indicazione lo permette.")
+    esito = ic.disegna_icona(client, brief_di(chiave), {"capitoli": []}, ic.carica_icone(), indicazione=indicazione)
     passata = esito["voce"] is not None
     scelta = esito if passata else (esito.get("ultima") or {})
     return {"chiave": chiave, "indice": indice, "lettera": LETTERE[indice], "passata": passata,
             "voce": scelta.get("voce"), "titolo": scelta.get("titolo") or titolo_meta, "png": scelta.get("png"),
             "giri": esito["giri"], "costo_usd": esito["costo_usd"]}
+
+
+def _riassunto(v: dict) -> dict:
+    voce = v.get("voce") or {}
+    nome_fondo = next((n for n, c in FONDI.items() if c.upper() == str(voce.get("fondo", "")).upper()), voce.get("fondo"))
+    return {"lettera": v["lettera"], "nome": voce.get("nome", ""), "fondo_nome": nome_fondo}
+
+
+def disegna_meta(client, chiave: str, indici: list[int], precedenti: list[dict] = ()) -> list:
+    """Le varianti di una meta, una dopo l'altra: ognuna sa cosa hanno fatto le altre.
+    Un errore su una variante non ferma le altre: al suo posto c'è l'eccezione."""
+    precedenti, fatte = list(precedenti), []
+    for i in indici:
+        try:
+            v = disegna_variante(client, chiave, i, precedenti)
+        except Exception as exc:
+            fatte.append(exc)
+            continue
+        fatte.append(v)
+        if v.get("voce"):
+            precedenti.append(_riassunto(v))
+    return fatte
+
+
+def precedenti_di(chiave: str, escluse: list[int]) -> list[dict]:
+    """Le varianti già sul volume per questa meta (tranne quelle da rifare)."""
+    fuori = {LETTERE[i] for i in escluse}
+    out = []
+    for lettera in LETTERE:
+        if lettera in fuori:
+            continue
+        try:
+            dati = json.loads((cartella() / chiave / f"{lettera}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if dati.get("voce"):
+            out.append(_riassunto(dati))
+    return out
 
 
 def gia_fatta(chiave: str, lettera: str) -> bool:
@@ -162,39 +209,73 @@ figcaption {{ font-size: 9pt; margin-top: 2mm; line-height: 1.35; }}
 
 
 def leggi_scelte(testo: str) -> dict[str, str]:
-    """«islanda=B, thailandia=a» -> {"islanda": "B", "thailandia": "A"}."""
+    """«islanda=B, andalusia=A+C» -> {"islanda": "B", "andalusia": "AC"}. Più lettere per una
+    meta: più icone, e per ogni libro il motore sceglie quella delle sue tappe."""
     scelte = {}
     for pezzo in testo.split(","):
         if not pezzo.strip():
             continue
-        chiave, _, lettera = pezzo.partition("=")
-        chiave, lettera = chiave.strip().lower(), lettera.strip().upper()
-        if chiave not in DESTINAZIONI or len(lettera) != 1 or lettera not in LETTERE:
-            raise ValueError(f"scelta non valida: «{pezzo.strip()}» (scrivi meta=lettera, es. islanda=B)")
-        scelte[chiave] = lettera
+        chiave, _, lettere = pezzo.partition("=")
+        chiave = chiave.strip().lower()
+        lettere = "".join(dict.fromkeys(l for l in lettere.upper() if l.isalpha()))
+        if chiave not in DESTINAZIONI or not lettere or any(l not in LETTERE for l in lettere):
+            raise ValueError(f"scelta non valida: «{pezzo.strip()}» (scrivi meta=lettera, es. islanda=B o andalusia=A+C)")
+        scelte[chiave] = lettere
     return scelte
 
 
-def approva(scelte: dict[str, str]) -> list[dict]:
-    """Mette le varianti scelte tra le icone del motore. Ritorna cosa ha approvato."""
+DOVE = """Un'icona di copertina di una guida di viaggio raffigura: {nome} ({tratti}).
+È un luogo preciso (un monumento, un edificio, un ponte, un paesaggio di un posto) o un soggetto che vale ovunque nel paese o nella regione (un cibo, un oggetto, un mezzo, un animale, un abito)?
+Se è un luogo preciso, scrivi in "dove" le città o località dove si trova, in italiano e nella lingua del posto se è diversa («Cordova», «Córdoba»). Se vale ovunque, "dove" è una lista vuota.
+Rispondi SOLO con JSON: {{"dove": [...]}}"""
+
+
+def dove_di(client, voce: dict) -> list[str]:
+    """Per le bozze disegnate prima che esistesse «dove»: lo chiede a Sonnet."""
+    response = client.messages.create(model=ic.MODELLO, max_tokens=2000, output_config={"effort": "low"},
+                                      messages=[{"role": "user", "content": DOVE.format(
+                                          nome=voce.get("nome", ""), tratti=voce.get("tratti", ""))}])
+    testo = "".join(b.text for b in response.content if b.type == "text")
+    inizio, fine = testo.find("{"), testo.rfind("}")
+    dati = json.loads(testo[inizio:fine + 1]) if 0 <= inizio < fine else {}
+    return [str(d).strip() for d in dati.get("dove") or [] if str(d).strip()]
+
+
+def approva(scelte: dict[str, str], client=None) -> list[dict]:
+    """Mette le varianti scelte tra le icone del motore, al posto di quelle scelte
+    prima per la stessa meta. Ritorna cosa ha approvato."""
     f_approvate = cartella() / "approvate.json"
     try:
         approvate = json.loads(f_approvate.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         approvate = {}
     fatte = []
-    for chiave, lettera in scelte.items():
+    for chiave, lettere in scelte.items():
         d = cartella() / chiave
-        dati = json.loads((d / f"{lettera}.json").read_text(encoding="utf-8"))
-        voce = dict(dati.get("voce") or {})
-        if not voce:
-            raise ValueError(f"{chiave} {lettera}: questa variante non c'è (non riuscita)")
-        titolo, tappe = DESTINAZIONI[chiave]
-        voce["luoghi"] = list(dict.fromkeys([*(voce.get("luoghi") or []), titolo, *tappe]))
-        voce.update({"approvata": True, "variante": lettera})
-        png = d / f"{lettera}.png"
-        ic._registra(chiave, voce, png.read_bytes() if png.exists() else None)
-        approvate[chiave] = voce
-        fatte.append({"chiave": chiave, "lettera": lettera, "nome": voce.get("nome")})
+        voci = {}
+        for lettera in lettere:
+            try:
+                dati = json.loads((d / f"{lettera}.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                dati = {}
+            voce = dict(dati.get("voce") or {})
+            if not voce:
+                raise ValueError(f"{chiave} {lettera}: questa variante non c'è (non riuscita)")
+            if "dove" not in voce and client is not None:
+                voce["dove"] = dove_di(client, voce)
+            titolo, tappe = DESTINAZIONI[chiave]
+            # I luoghi: dove vale l'icona se è un soggetto generico. Se è un luogo
+            # preciso conta «dove» (vedi icona_copertina.pertinente).
+            voce["luoghi"] = list(dict.fromkeys([*(voce.get("luoghi") or []), titolo, *(t for t, _ in tappe)]))
+            voce.update({"approvata": True, "meta": chiave, "variante": lettera})
+            voci[f"{chiave}_{lettera.lower()}"] = (voce, d / f"{lettera}.png")
+        ic.togli_approvate(chiave)
+        for k in [k for k in approvate if k == chiave or k.startswith(chiave + "_")]:
+            del approvate[k]
+        for k, (voce, png) in voci.items():
+            ic._registra(k, voce, png.read_bytes() if png.exists() else None)
+            approvate[k] = voce
+            fatte.append({"chiave": k, "lettera": voce["variante"], "nome": voce.get("nome"),
+                          "dove": voce.get("dove") or []})
     f_approvate.write_text(json.dumps(approvate, ensure_ascii=False, indent=1), encoding="utf-8")
     return fatte
