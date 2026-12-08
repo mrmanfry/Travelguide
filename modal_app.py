@@ -811,7 +811,7 @@ def foglio_varianti(mete: str = "") -> str:
     secrets=[anthropic_secret],
     timeout=10 * 60,
 )
-def approva_icone(scelte: str) -> str:
+def approva_icone(scelte: str, dove: str = "") -> str:
     """Mette tra le icone del motore le varianti scelte nel foglio di varianti_icone.
 
         modal run modal_app.py::approva_icone --scelte "islanda=B, andalusia=A+B+C"
@@ -820,6 +820,9 @@ def approva_icone(scelte: str) -> str:
     quella che sta nelle sue tappe (la Mezquita solo se si passa da Cordova).
     Una nuova scelta per una meta prende il posto di quella di prima. Le
     scelte finiscono anche in output/_icone_varianti/approvate.json.
+
+    --dove "marocco_c=; grecia_a=Santorini|Mykonos|Naxos" decide a mano dove
+    vale un'icona (vuoto dopo l'uguale: ovunque); per le altre lo dice Sonnet.
     """
     _prepara_ambiente()
     import os
@@ -828,10 +831,10 @@ def approva_icone(scelte: str) -> str:
     if chiave_api:
         os.environ["GUIDE_ENGINE_KEY"] = chiave_api
     from src.chapter_runner import make_client
-    from src.varianti_icone import approva, leggi_scelte
+    from src.varianti_icone import approva, leggi_dove, leggi_scelte
 
     output_volume.reload()
-    fatte = approva(leggi_scelte(scelte), client=make_client())
+    fatte = approva(leggi_scelte(scelte), client=make_client(), dove=leggi_dove(dove))
     output_volume.commit()
     riepilogo = "Approvate: " + "; ".join(
         f"{f['chiave']} ({f['nome']}" + (f", solo per viaggi a {', '.join(f['dove'])})" if f["dove"] else ", ovunque)")

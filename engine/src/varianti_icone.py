@@ -229,7 +229,7 @@ def leggi_scelte(testo: str) -> dict[str, str]:
 
 DOVE = """Un'icona di copertina di una guida di viaggio raffigura: {nome} ({tratti}).
 È un luogo preciso (un monumento, un edificio, un ponte, un paesaggio di un posto) o un soggetto che vale ovunque nel paese o nella regione (un cibo, un oggetto, un mezzo, un animale, un abito)?
-Se è un luogo preciso, scrivi in "dove" le città o località dove si trova, in italiano e nella lingua del posto se è diversa («Cordova», «Córdoba»). Se vale ovunque, "dove" è una lista vuota.
+Se è un luogo preciso, scrivi in "dove" le città, le località o il nome del sito dove si trova, in italiano e nella lingua del posto se è diversa («Cordova», «Córdoba»; «Chichén Itzá»). Mai regioni, stati, contee o paesi (non «Yucatán», «Arizona», «Messico»): un viaggio in quella regione non passa per forza da lì. Solo alfabeto latino. Se vale ovunque, "dove" è una lista vuota.
 Rispondi SOLO con JSON: {{"dove": [...]}}"""
 
 
@@ -253,9 +253,42 @@ def dove_di(client, voce: dict) -> list[str]:
     raise ValueError(f"Non riesco a capire dove sta «{voce.get('nome')}»: rilancia l'approvazione.")
 
 
-def approva(scelte: dict[str, str], client=None) -> list[dict]:
+def leggi_dove(testo: str) -> dict[str, list[str]]:
+    """«grecia_a=Santorini|Mykonos; marocco_c=» -> {"grecia_a": ["Santorini", "Mykonos"], "marocco_c": []}.
+    Vuoto dopo l'uguale: l'icona vale ovunque nella meta."""
+    fuori = {}
+    for pezzo in testo.split(";"):
+        if not pezzo.strip():
+            continue
+        chiave, uguale, luoghi = pezzo.partition("=")
+        if not uguale or not chiave.strip():
+            raise ValueError(f"«{pezzo.strip()}»: scrivi icona=luogo|luogo (es. grecia_a=Santorini|Mykonos) "
+                             "o icona= per «ovunque»")
+        fuori[chiave.strip().lower()] = [l.strip() for l in luoghi.split("|") if l.strip()]
+    return fuori
+
+
+def _pulisci_dove(dove: list[str], chiave_meta: str) -> list[str]:
+    """Via il nome della meta quando è un paese o una regione («Messico» in una meta di più
+    tappe): «Città del Messico» lo contiene, e la piramide finirebbe su un viaggio che a
+    Chichén Itzá non va."""
+    titolo, tappe = DESTINAZIONI[chiave_meta]
+    if len(tappe) > 1:
+        dove = [d for d in dove if ic._semplice(d) != ic._semplice(titolo)]
+    return dove
+
+
+def approva(scelte: dict[str, str], client=None, dove: dict[str, list[str]] | None = None) -> list[dict]:
     """Mette le varianti scelte tra le icone del motore, al posto di quelle scelte
-    prima per la stessa meta. Ritorna cosa ha approvato."""
+    prima per la stessa meta. Ritorna cosa ha approvato.
+
+    `dove`: dove vale un'icona, deciso da chi sceglie ({"marocco_c": []} = ovunque):
+    vince su quello che dice Sonnet."""
+    dove = dove or {}
+    for k in dove:
+        meta, _, lettera = k.rpartition("_")
+        if scelte.get(meta, "").find(lettera.upper()) < 0:
+            raise ValueError(f"«{k}»: questa icona non è tra quelle che approvi ({k} = meta_lettera, es. grecia_a)")
     f_approvate = cartella() / "approvate.json"
     try:
         approvate = json.loads(f_approvate.read_text(encoding="utf-8"))
@@ -273,8 +306,13 @@ def approva(scelte: dict[str, str], client=None) -> list[dict]:
             voce = dict(dati.get("voce") or {})
             if not voce:
                 raise ValueError(f"{chiave} {lettera}: questa variante non c'è (non riuscita)")
-            if "dove" not in voce and client is not None:
-                voce["dove"] = dove_di(client, voce)
+            k = f"{chiave}_{lettera.lower()}"
+            if k in dove:
+                voce["dove"] = dove[k]
+            else:
+                if "dove" not in voce and client is not None:
+                    voce["dove"] = dove_di(client, voce)
+                voce["dove"] = _pulisci_dove(voce.get("dove") or [], chiave)
             titolo, tappe = DESTINAZIONI[chiave]
             # I luoghi: dove vale l'icona se è un soggetto generico. Se è un luogo
             # preciso conta «dove» (vedi icona_copertina.pertinente).

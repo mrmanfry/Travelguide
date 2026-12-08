@@ -165,3 +165,20 @@ def test_dove_anche_se_sonnet_scrive_altro_dopo_il_json():
     with pytest.raises(ValueError):
         vi.dove_di(ClientFinto(["non lo so", "boh"]), {"nome": "?"})
     assert ic.primo_json('{"icona": "fuji", "titolo": "Giappone"} e poi {altro}') == {"icona": "fuji", "titolo": "Giappone"}
+
+
+def test_dove_deciso_a_mano_e_ripulito(uscita):
+    assert vi.leggi_dove("grecia_a=Santorini|Mykonos; marocco_c=") == {"grecia_a": ["Santorini", "Mykonos"],
+                                                                      "marocco_c": []}
+    with pytest.raises(ValueError):
+        vi.leggi_dove("grecia_a")
+    piramide = {**ISLANDA, "nome": "La piramide di Kukulcán", "luoghi": ["Yucatán"]}
+    cammello = {**ISLANDA, "nome": "Il dromedario", "luoghi": ["Marocco"]}
+    vi.salva_variante({**_variante("messico", 0), "voce": {k: x for k, x in ic._voce(piramide).items() if k != "dove"}})
+    vi.salva_variante({**_variante("marocco", 2), "voce": {k: x for k, x in ic._voce(cammello).items() if k != "dove"}})
+    client = ClientFinto(['{"dove": ["Chichén Itzá", "Messico"]}'])           # «Messico»: un paese, via
+    fatte = vi.approva({"messico": "A", "marocco": "C"}, client=client, dove={"marocco_c": []})
+    assert {f["chiave"]: f["dove"] for f in fatte} == {"messico_a": ["Chichén Itzá"], "marocco_c": []}
+    assert len(client.domande) == 1                                           # per il dromedario decide chi sceglie
+    with pytest.raises(ValueError):
+        vi.approva({"messico": "A"}, dove={"messico_b": []})                  # non è tra quelle approvate
