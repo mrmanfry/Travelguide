@@ -629,13 +629,14 @@ def rifai_copertina(job_id: str) -> str:
     timeout=30 * 60,
     memory=2048,
 )
-def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo") -> str:
+def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo", ridisegna: bool = False) -> str:
     """Disegna al volo la copertina di un viaggio finto a `luogo`, senza libro.
 
     Per vedere come se la cava il disegno al volo prima che tocchi a un cliente.
     Il PNG finisce sulla Volume in output/_prove_copertina/<luogo>/: si scarica
     con `modal volume get`. Torna una stringa (il riepilogo in JSON), non un
     dizionario con oggetti del motore, perché la si legge da fuori.
+    Con `--ridisegna` l'icona si disegna di nuovo anche se ce n'è già una.
     """
     _prepara_ambiente()
     import json
@@ -657,7 +658,7 @@ def prova_copertina(luogo: str, nomi: str = "Ludovica,Filippo") -> str:
                                   "tappe": [{"ordine": 1, "luogo": luogo, "notti": 5}],
                                   "viaggiatori": {"nomi": [n.strip() for n in nomi.split(",") if n.strip()]}})
     print(f"Prova copertina: {luogo} (per {nomi}), stile {os.environ.get('GUIDE_COPERTINA_STILE') or 'pop'}.", flush=True)
-    progetto = prepara_copertina(brief, {"capitoli": []}, client=make_client(), rifai=True)
+    progetto = prepara_copertina(brief, {"capitoli": []}, client=make_client(), rifai=True, ridisegna=ridisegna)
     d = Path(OUTPUT_ROOT) / bid
     if progetto:
         scrivi_copertina(brief, {"capitoli": []}, 0, progetto, d / "fronte.pdf", solo_fronte=True)

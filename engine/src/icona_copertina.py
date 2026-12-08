@@ -281,6 +281,8 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
         if errori:
             _avanza(f"Icona al volo, giro {giro}: il disegno non passa il controllo ({'; '.join(errori[:3])}).")
             giri.append({"giro": giro, "errori": errori})
+            if migliore is not None:
+                break   # la rifinitura non è valida: resta la versione che passava
             messaggi.append({"role": "user", "content": "Il disegno non passa il controllo: " + "; ".join(errori)
                              + ". Correggi e rimanda il disegno intero, con le stesse regole."})
             continue
@@ -305,10 +307,22 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
         _avanza(f"Icona al volo, giro {giro}: {voce['nome']}; alla cieca «{cieco.get('luogo')}» "
                 f"({cieco.get('sicurezza')}/10); voto {voto}{' (passa)' if passa else ''}; "
                 f"difetti: {'; '.join(giudizio.get('problemi') or []) or 'nessuno'}.")
-        if passa:
-            migliore = {"voce": voce, "titolo": titolo, "png": png, "voto": voto}
-            break
         problemi = "\n".join(f"- {p}" for p in giudizio.get("problemi") or []) or "- (nessuno elencato)"
+        if passa:
+            if migliore is None or voto > migliore["voto"]:
+                migliore = {"voce": voce, "titolo": titolo, "png": png, "voto": voto}
+            # Passa. Se il critico ha ancora difetti da correggere e c'è un giro,
+            # se ne fa uno di rifinitura (un giro costa pochi centesimi): resta
+            # comunque la versione col voto più alto.
+            if voto >= 9 or not giudizio.get("problemi") or giro == config.COPERTINA_GIRI:
+                break
+            _avanza(f"Icona al volo, giro {giro}: passa, ma ci sono difetti da correggere: un giro di rifinitura.")
+            messaggi.append({"role": "user", "content": [
+                _immagine(png),
+                {"type": "text", "text": f"Ecco la copertina come viene stampata. Va già bene (voto {voto}/10, un lettore la riconosce), ma un critico ha trovato questi difetti:\n{problemi}\n\nRifinisci l'icona correggendoli, e rimandala intera. Stesso soggetto; i colori cambiali solo dove i difetti lo chiedono."}]})
+            continue
+        if migliore is not None:
+            break   # la rifinitura è venuta peggio: resta la versione che passava
         messaggi.append({"role": "user", "content": [
             _immagine(png),
             {"type": "text", "text": f"Ecco la copertina come viene stampata. Un lettore che la guarda dice che sembra: «{giudizio.get('sembra')}» (voto {voto}/10). I problemi:\n{problemi}\n\nRidisegna l'icona intera correggendoli. Stesso soggetto, salvo che non si possa rendere riconoscibile: allora scegline un altro del viaggio."}]})
@@ -324,21 +338,25 @@ def disegna_icona(client, brief, libro: dict, libreria: dict, cartella_giri=None
 
 # ---------------------------------------------------------------- tutto insieme
 
-def prepara_pop(brief, libro: dict, client=None, cartella_giri=None) -> dict:
+def prepara_pop(brief, libro: dict, client=None, cartella_giri=None, ridisegna: bool = False) -> dict:
     """Sceglie o disegna l'icona. Ritorna {progetto, scelta, scelto_da, costo_usd, disegno};
-    progetto è None se il libro non ha un'icona."""
+    progetto è None se il libro non ha un'icona.
+
+    Con `ridisegna` non guarda le icone già disegnate e ne disegna una nuova, che
+    prende il posto di quella disegnata prima con lo stesso nome (per le prove).
+    """
     from src.disegno_copertina import chiave_libera
 
     icone = icone_complete()
     scelta, costo, da, disegno = None, 0.0, "motore", None
-    if client is not None and icone:
+    if client is not None and icone and not ridisegna:
         _avanza(f"Icona: cerco tra le {len(icone)} icone già disegnate…")
         try:
             scelta, costo = scelta_del_modello(client, brief, libro, icone)
             da = MODELLO
         except Exception as exc:
             print(f"Icona: la scelta del modello non è riuscita ({exc!r}), scelgo io.", file=sys.stderr, flush=True)
-    if scelta is None:
+    if scelta is None and not ridisegna:
         scelta, da = scelta_del_motore(brief, icone), "motore"
     if scelta and scelta.get("icona"):
         _avanza(f"Icona: «{scelta['icona']}» dalla libreria (scelta: {da}).")
@@ -351,7 +369,7 @@ def prepara_pop(brief, libro: dict, client=None, cartella_giri=None) -> dict:
             costo += esito["costo_usd"]
             disegno = {"giri": esito["giri"], "costo_usd": esito["costo_usd"]}
             if esito["voce"]:
-                chiave = chiave_libera(esito["voce"]["nome"], icone)
+                chiave = chiave_libera(esito["voce"]["nome"], carica_icone() if ridisegna else icone)
                 _registra(chiave, esito["voce"], esito["png"])
                 icone[chiave] = esito["voce"]
                 scelta, da = {"icona": chiave, "titolo": esito["titolo"]}, config.MODEL_COPERTINA

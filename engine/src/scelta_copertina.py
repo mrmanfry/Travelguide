@@ -171,13 +171,15 @@ def scelta_del_modello(client, brief, libro: dict, libreria: dict) -> tuple[dict
     return {"soggetto": soggetto, "atmosfera": atmosfera, "titolo": titolo}, costo
 
 
-def prepara_copertina(brief, libro: dict, client=None, rifai: bool = False) -> dict | None:
+def prepara_copertina(brief, libro: dict, client=None, rifai: bool = False,
+                      ridisegna: bool = False) -> dict | None:
     """Sceglie la copertina e la salva in copertina.json. Ritorna il progetto, o None.
 
     Con lo stile «pop» (config.COPERTINA_STILE) prima l'icona: dalla libreria o
     disegnata al volo (src/icona_copertina.py). Se non c'è, la sagoma in
     controluce della libreria, senza un secondo disegno al volo: l'icona ci ha
     già provato. Se non c'è nemmeno quella, resta la copertina con la mappa.
+    `ridisegna`: l'icona si disegna di nuovo anche se ce n'è già una (per le prove).
     """
     from src.copertina_illustrata import valida_progetto
 
@@ -189,7 +191,7 @@ def prepara_copertina(brief, libro: dict, client=None, rifai: bool = False) -> d
         from src.icona_copertina import prepara_pop
 
         try:
-            icona = prepara_pop(brief, libro, client, cartella_giri=js.parent / "copertina_giri")
+            icona = prepara_pop(brief, libro, client, cartella_giri=js.parent / "copertina_giri", ridisegna=ridisegna)
         except Exception as exc:
             print(f"Copertina: l'icona non è riuscita ({exc!r}).", file=sys.stderr)
         if icona and icona["progetto"]:

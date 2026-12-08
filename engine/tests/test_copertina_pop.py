@@ -225,3 +225,37 @@ def test_il_riquadro_e_quello_del_disegno_non_dei_punti_di_controllo():
     assert cp.riquadro_icona([{"tipo": "cerchio", "colore": "#111111", "n": [100, 150, 20]}]) == (80, 130, 120, 170)
     fuji = cp.riquadro_icona(ic.carica_icone()["fuji"]["forme"])
     assert fuji[0] == 14 and fuji[2] == 186 and fuji[1] == 36 and fuji[3] == 170
+
+
+def _giudizio(voto, problemi=()):
+    return {"sembra": "una gondola", "riconoscibile": voto >= 6, "voto": voto, "problemi": list(problemi)}
+
+
+@pytest.mark.parametrize("voto_rifinitura, tenuta", [(9, 2), (7, 1)])
+def test_passa_con_difetti_un_giro_di_rifinitura(uscita, voto_rifinitura, tenuta):
+    seconda = {**GONDOLA, "fondo": "cobalto", "colore_titolo": "#FFCB05", "colore_anno": "#FFF8EE"}
+    client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
+        GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8, ["la prua è corta"]),   # passa, con difetti
+        seconda, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(voto_rifinitura),         # la rifinitura
+    ])
+    p = sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
+    assert len(client.flussi) == 6 and not client.coda          # due giri, poi basta
+    assert p["fondo"] == (cp.FONDI["cobalto"] if tenuta == 2 else cp.FONDI["rosso"])
+    disegni = [k for k in client.flussi if k["output_config"]["format"]["schema"] is ic.SCHEMA_ICONA]
+    assert "Rifinisci" in disegni[1]["messages"][-1]["content"][1]["text"]
+
+
+def test_passa_senza_difetti_si_ferma(uscita):
+    client = ClientFinto(['{"icona": null, "titolo": "Venezia"}'], [
+        GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(8)])
+    assert sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client)
+    assert len(client.flussi) == 3
+
+
+def test_ridisegna_anche_se_c_e_gia(uscita):
+    ic._registra("la_gondola", {**ic._voce(GONDOLA), "fondo": cp.FONDI["verde"], "colore_titolo": "#FFF8EE"}, None)
+    client = ClientFinto([], [GONDOLA, {"luogo": "Venezia", "sicurezza": 9}, _giudizio(9)])
+    p = sc.prepara_copertina(_brief("Venezia", "ven"), {"capitoli": []}, client=client, ridisegna=True)
+    assert p["fondo"] == cp.FONDI["rosso"] and not client.domande            # nessuna scelta: dritto al disegno
+    assert list(ic.carica_disegnate()) == ["la_gondola"]                     # ha preso il posto della vecchia
+    assert ic.carica_disegnate()["la_gondola"]["fondo"] == cp.FONDI["rosso"]
