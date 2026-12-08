@@ -302,115 +302,31 @@ def leggi_verdetto(risultato: dict) -> tuple[str | None, list[dict], list[dict]]
     return verdetto, bloccanti, alerts
 
 
+def da_correggere(verdetto: str | None, alerts: list[dict]) -> bool:
+    """Se vale la pena di un giro di correzione.
+
+    Prima si correggeva solo sui bloccanti: nel Giappone il cambio di metro
+    sbagliato a Ueno o una data sbagliata, segnalati «bassi», restavano in
+    stampa. Ora si corregge su qualunque alert grave o medio, e sui bassi solo
+    se sono fatti o logistica: un errore pratico pesa al lettore più di una
+    virgola. Le note di solo stile di gravità bassa non valgono un giro.
+    """
+    if verdetto == "da_rifare":
+        return True
+    for al in alerts:
+        gravita = al.get("gravita")
+        if gravita in ("bloccante", "media"):
+            return True
+        if gravita == "bassa" and al.get("tipo") in ("fatto", "logistica"):
+            return True
+    return False
+
+
 def _sintesi_alert(a: dict) -> str:
     """Riga sintetica di un alert per il file WARNING."""
     posizione = a.get("posizione", "")
     problema = a.get("problema", "")
     return f"[{a.get('tipo', '?')}] {posizione}: {problema}".strip()
-
-
-def scrivi_gate(
-    brief: Brief,
-    assignment: ChapterAssignment,
-    verdetto: str | None,
-    bloccanti: list[dict],
-    alerts: list[dict],
-    corretto: bool,
-    gen_warnings: list[str],
-    verifica_problemi: list[str],
-) -> bool:
-    """Applica il cancello sul verdetto del critico. Ritorna True se il capitolo è consegnabile.
-
-    Non consegnabile (scrive cap_NN.WARNING.txt, stampa su stderr, il chiamante
-    esce non-zero) se: la verifica non è stata completata (`verifica_problemi`,
-    es. verdetto perso o chiamata troncata), restano problemi di generazione, il
-    verdetto è "da_rifare", o resta almeno un alert bloccante. Se il verdetto è
-    "correzioni_minori" senza bloccanti, il capitolo è consegnabile ma si segnala
-    a video quanti alert restano aperti.
-    """
-    cap_path, _ = chapter_paths(brief, assignment)
-    fatale = (
-        bool(verifica_problemi)
-        or bool(gen_warnings)
-        or bool(bloccanti)
-        or verdetto == "da_rifare"
-    )
-
-    if not fatale:
-        aperti = len(alerts)
-        if verdetto == "correzioni_minori" and aperti:
-            print(
-                f"Capitolo {assignment.numero:02d} consegnabile (verdetto "
-                f"'correzioni_minori'): restano {aperti} alert non bloccanti aperti.",
-                file=sys.stderr,
-            )
-        else:
-            stato = verdetto if verdetto else "verdetto non disponibile"
-            print(f"Capitolo {assignment.numero:02d} consegnabile (verdetto '{stato}').")
-        return True
-
-    # Non consegnabile: compongo il WARNING.
-    if corretto:
-        riga_loop = (
-            "Il capitolo È STATO sottoposto al loop di correzione (un giro), ma "
-            "restano problemi bloccanti dopo la ri-critica."
-        )
-    else:
-        riga_loop = "Il capitolo NON è stato sottoposto al loop di correzione."
-
-    sezioni = [
-        "CAPITOLO NON CONSEGNABILE — il cancello di verifica ha bloccato la consegna.",
-        "",
-        riga_loop,
-        "",
-        f"Verdetto del critico: {verdetto if verdetto else 'non disponibile'}.",
-    ]
-
-    if verifica_problemi:
-        sezioni.append("")
-        sezioni.append(
-            "LA VERIFICA NON È STATA COMPLETATA — il capitolo non può dirsi verificato:"
-        )
-        sezioni.extend(f"  - {p}" for p in verifica_problemi)
-
-    if gen_warnings:
-        sezioni.append("")
-        sezioni.append("Problemi di generazione ancora aperti:")
-        sezioni.extend(f"  - {w}" for w in gen_warnings)
-
-    if bloccanti:
-        sezioni.append("")
-        sezioni.append(f"Alert bloccanti ancora aperti ({len(bloccanti)}):")
-        sezioni.extend(f"  - {_sintesi_alert(a)}" for a in bloccanti)
-
-    # "Non bloccanti" = tutti gli alert che non sono nella lista dei bloccanti
-    # effettivi. Include gli alert declassati (es. i 'non_verificabile' della
-    # seconda passata, che restano aperti ma non bloccano la consegna).
-    bloccanti_ids = {id(a) for a in bloccanti}
-    non_bloccanti = [a for a in alerts if id(a) not in bloccanti_ids]
-    if non_bloccanti:
-        sezioni.append("")
-        sezioni.append(f"Altri alert aperti, non bloccanti ({len(non_bloccanti)}):")
-        sezioni.extend(f"  - {_sintesi_alert(a)}" for a in non_bloccanti)
-
-    warning_path = cap_path.with_name(f"cap_{assignment.numero:02d}.WARNING.txt")
-    warning_path.write_text("\n".join(sezioni) + "\n", encoding="utf-8")
-
-    motivo_sintetico = (
-        "verifica non completata"
-        if verifica_problemi
-        else f"verdetto '{verdetto}', {len(bloccanti)} alert bloccanti"
-    )
-    print(
-        f"ATTENZIONE: capitolo {assignment.numero:02d} NON consegnabile "
-        f"({motivo_sintetico}) — vedi {warning_path.name}",
-        file=sys.stderr,
-    )
-    for p in verifica_problemi:
-        print(f"  - {p}", file=sys.stderr)
-    for a in bloccanti:
-        print(f"  - {_sintesi_alert(a)}", file=sys.stderr)
-    return False
 
 
 def _voce_revisione(a: dict, gravita: str, fonte_default: str) -> dict:
@@ -431,7 +347,7 @@ def problemi_da_rivedere(
     gen_warnings: list[str],
     verifica_problemi: list[str],
 ) -> list[dict]:
-    """Punti aperti di un capitolo consegnato col fixer disattivato.
+    """Punti aperti di un capitolo consegnato: quelli rimasti dopo la correzione, se c'è stata.
 
     Ogni voce è un dict {gravita, tipo, posizione, problema, fonte}, pronta per la
     lista di revisione (da_rivedere.md). Marcano il capitolo: gli alert bloccanti
@@ -537,7 +453,7 @@ def esegui_capitolo(brief: Brief, assignment: ChapterAssignment) -> dict:
     # ri-valuta. Massimo un giro. Se il verdetto è perso non si corregge: non si
     # sa cosa correggere.
     corretto = False
-    if config.FIXER_ENABLED and not motivo and (bloccanti or verdetto == "da_rifare"):
+    if config.fixer_attivo() and not motivo and da_correggere(verdetto, alerts):
         print(
             f"Verdetto '{verdetto}' con {len(bloccanti)} alert bloccanti: "
             f"avvio il loop di correzione (un giro).",
@@ -613,42 +529,32 @@ def esegui_capitolo(brief: Brief, assignment: ChapterAssignment) -> dict:
 
     costo = costruisci_costi(brief, assignment)
 
-    if config.FIXER_ENABLED:
-        # Fixer attivo: vale il cancello classico (blocca la consegna sui bloccanti).
-        consegnabile = scrivi_gate(
-            brief,
-            assignment,
-            verdetto,
-            bloccanti,
-            alerts,
-            corretto,
-            gen_warnings,
-            verifica_problemi,
+    # Il capitolo si consegna sempre, corretto o no: alert non risolti e lacune
+    # di verifica NON fermano la guida — marcano il capitolo 'da_rivedere' e
+    # finiscono nella lista di revisione. Il vecchio cancello (scrivi_gate)
+    # fermava il libro su un solo bloccante rimasto dopo la correzione: con la
+    # ricerca web giù dieci minuti, un libro pagato si sarebbe fermato a metà.
+    # Gli unici arresti restano a monte (capitolo strutturalmente invalido) e a
+    # valle (riassunto rotto, tetto di spesa), gestiti dall'orchestratore.
+    consegnabile = True
+    problemi_revisione = problemi_da_rivedere(
+        verdetto, bloccanti, alerts, gen_warnings, verifica_problemi
+    )
+    da_rivedere = bool(problemi_revisione)
+    if da_rivedere:
+        come = " dopo la correzione" if corretto else (
+            "" if config.fixer_attivo() else " (fixer disattivato)")
+        print(
+            f"Capitolo {assignment.numero:02d} consegnato ma DA RIVEDERE: "
+            f"{len(problemi_revisione)} punto/i aperto/i{come}.",
+            file=sys.stderr,
         )
-        da_rivedere = False
-        problemi_revisione: list[dict] = []
     else:
-        # Fixer disattivato: il capitolo si consegna comunque. Alert non risolti e
-        # lacune di verifica NON fermano la guida — marcano il capitolo
-        # 'da_rivedere' e finiscono nella lista di revisione. Gli unici arresti
-        # restano a monte (capitolo strutturalmente invalido) e a valle
-        # (riassunto rotto, tetto di spesa), gestiti dall'orchestratore.
-        consegnabile = True
-        problemi_revisione = problemi_da_rivedere(
-            verdetto, bloccanti, alerts, gen_warnings, verifica_problemi
+        print(
+            f"Capitolo {assignment.numero:02d} consegnabile "
+            f"(verdetto '{verdetto or 'non disponibile'}', "
+            f"{'corretto, ' if corretto else ''}nessun punto aperto)."
         )
-        da_rivedere = bool(problemi_revisione)
-        if da_rivedere:
-            print(
-                f"Capitolo {assignment.numero:02d} consegnato ma DA RIVEDERE: "
-                f"{len(problemi_revisione)} punto/i aperto/i (fixer disattivato).",
-                file=sys.stderr,
-            )
-        else:
-            print(
-                f"Capitolo {assignment.numero:02d} consegnabile "
-                f"(verdetto '{verdetto or 'non disponibile'}', nessun alert bloccante)."
-            )
 
     meta_finale = parse_meta(cap_path.read_text(encoding="utf-8")) or {}
     problemi = (

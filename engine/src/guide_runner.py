@@ -352,9 +352,9 @@ def scrivi_da_rivedere(
     righe = [
         f"# Da rivedere — {brief.brief_id}",
         "",
-        "Capitoli consegnati con alert non risolti. Col fixer disattivato le "
-        "correzioni non sono automatiche: questa è la lista da leggere accanto al "
-        "libro per decidere caso per caso.",
+        "Capitoli consegnati con punti ancora aperti: quelli che il correttore "
+        "automatico non ha risolto (o tutti, se è spento con GUIDE_FIXER=0). È la "
+        "lista da leggere accanto al libro per decidere caso per caso.",
         "",
     ]
 

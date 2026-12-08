@@ -172,15 +172,15 @@ MAX_TOKENS_CRITIC = 16000
 # (le sostituzioni testuali mirate), quindi un tetto molto più basso è sufficiente.
 MAX_TOKENS_FIXER = 8000
 
-# Interruttore del loop di correzione. Quando è False, il fixer E il secondo
-# critico non vengono mai chiamati: resta solo la prima passata di critica, che
-# produce gli alert. Un capitolo con alert non risolti viene comunque consegnato
-# e marcato 'da_rivedere' in stato.json (la guida prosegue), e la lista dei
-# problemi finisce in output/{brief_id}/da_rivedere.md. Per la guida che legge
-# una sola persona serve SAPERE i problemi, non ripararli in automatico: il fixer
-# è dove si concentravano costi e fallimenti del motore. Si riaccende (True)
-# quando si spedisce a clienti paganti.
-FIXER_ENABLED = False
+# Interruttore del loop di correzione (fixer + seconda critica). Spento da
+# luglio a dicembre 2026, quando i libri li leggeva una persona sola: bastava
+# sapere i problemi. Riacceso per i clienti: nel libro del Giappone il critico
+# aveva trovato una mostra inventata e un cambio di metro sbagliato, e con il
+# fixer spento sono finiti in stampa. Si spegne senza ridiploy con GUIDE_FIXER=0.
+# Acceso o spento, NESSUN alert ferma il libro: quello che resta dopo la
+# correzione va nella lista da_rivedere (run_chapter.run_chapter).
+def fixer_attivo() -> bool:
+    return (os.environ.get("GUIDE_FIXER") or "1").strip() != "0"
 
 # Ampiezza dell'assaggio gratuito. True: si scrive fino al PRIMO capitolo di
 # tappa incluso (introduzione, contesto e la prima tappa vera) — l'assaggio che
@@ -193,13 +193,16 @@ ANTEPRIMA_FINO_A_TAPPA = False
 # Ogni ricerca è un'andata e ritorno che rimanda al modello tutta la
 # conversazione cresciuta fino a lì, quindi la ventesima costa il triplo della
 # quinta: tagliare qui è la leva più efficace sul costo di un libro.
-MAX_SEARCHES_PER_CHAPTER = 22
+MAX_SEARCHES_PER_CHAPTER = 30
 # I capitoli non di tappa (introduzione, contesto, collegamento, congedo,
 # apparati) non raccomandano 5-6 nomi propri: tetto più basso. Con 8 non ci
 # stavano — un collegamento Tokyo→Hakone finiva il budget a metà — ma quelle
 # ricerche se ne andavano in prezzi di pass e orari, che ora non si verificano
-# più. Dodici bastano per quello che conta: che il collegamento esista e come.
-MAX_SEARCHES_NON_TAPPA = 12
+# più. Dodici bastavano per quello che conta, che il collegamento esista e
+# come; ma nel libro del Giappone contesto e collegamento le hanno finite prima
+# di verificare i nomi citati («verifica_incompleta»): 16 per gli altri tipi e
+# 30 per le tappe (erano 22), circa 0,10-0,20 $ in più a capitolo.
+MAX_SEARCHES_NON_TAPPA = 16
 MAX_SEARCHES_CRITIC = 10
 # La seconda passata di critica ha un mandato ristretto (solo le correzioni del
 # fixer e i punti già segnalati), quindi un budget di ricerche molto più piccolo:
