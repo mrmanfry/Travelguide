@@ -421,7 +421,8 @@ def orchestrazione(brief: Brief, on_progress=None, anteprima: bool = False) -> i
         f"(sforzo {config.effort_generazione()}) | "
         f"critico {config.MODEL_CRITIC} (sforzo {config.effort_critico()}) | "
         f"ricerche {config.MAX_SEARCHES_PER_CHAPTER}/"
-        f"{config.MAX_SEARCHES_NON_TAPPA}/{config.MAX_SEARCHES_CRITIC}"
+        f"{config.MAX_SEARCHES_NON_TAPPA}/{config.MAX_SEARCHES_CRITIC} | "
+        f"correttore {'acceso' if config.fixer_attivo() else 'spento'}"
     )
 
     # Nessun modello fuori listino. Non è pignoleria: il costo di un modello
