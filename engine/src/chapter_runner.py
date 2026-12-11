@@ -67,13 +67,17 @@ def build_calendar_block(brief: Brief) -> str:
     identico byte per byte tra tutte le chiamate della stessa guida (writer e
     critico compresi), come richiede il prompt caching.
     """
+    origine = (f"\nSi parte da {brief.origine} e ci si torna: il viaggio d'andata e quello di ritorno "
+               "pesano sul primo e sull'ultimo giorno.") if brief.origine else ""
     if not (brief.date.inizio and brief.date.fine):
         return (
             CALENDAR_HEADER
+            + origine
             + "\nDate non fissate: non fare riferimento a giorni della settimana specifici."
         )
 
     totale = (brief.date.fine - brief.date.inizio).days + 1
+    note = _note_del_calendario(brief)
 
     # Tappa per ogni giorno: la tappa i copre le sue notti; il giorno di
     # partenza finale resta sull'ultima tappa.
@@ -82,15 +86,38 @@ def build_calendar_block(brief: Brief) -> str:
         luoghi_per_giorno.extend([tappa.luogo] * tappa.notti)
     ultima = brief.tappe[-1].luogo if brief.tappe else ""
 
-    righe = [CALENDAR_HEADER]
+    righe = [CALENDAR_HEADER + origine]
     for i in range(totale):
         giorno = brief.date.inizio + timedelta(days=i)
         luogo = luoghi_per_giorno[i] if i < len(luoghi_per_giorno) else ultima
         riga = f"{giorno.isoformat()} — {GIORNI_IT[giorno.weekday()]} — giorno {i + 1} di {totale}"
         if luogo:
             riga += f" — {luogo}"
+        if note.get(i):
+            riga += " — " + "; ".join(note[i])
         righe.append(riga)
     return "\n".join(righe)
+
+
+def _note_del_calendario(brief: Brief) -> dict[int, list[str]]:
+    """Per giorno del viaggio (da 0): arrivi e partenze con l'orario, e le soste
+    senza notte. Solo quello che la scheda dice: senza orari né soste, niente."""
+    note: dict[int, list[str]] = {}
+    giorno = 0
+    for t in brief.tappe:
+        if t.notti == 0:
+            testo = f"sosta di passaggio a {t.luogo}" if t.tipo == "transito" else f"sosta in giornata a {t.luogo}"
+            orari = [f"arrivo {t.arrivo}"] if t.arrivo else []
+            orari += [f"ripartenza {t.partenza}"] if t.partenza else []
+            note.setdefault(giorno, []).append(testo + (f" ({', '.join(orari)})" if orari else ""))
+            continue
+        arrivo = f"arrivo a {t.luogo}" + (f" alle {t.arrivo}" if t.arrivo else "")
+        if t.arrivo or t.tipo == "transito":
+            note.setdefault(giorno, []).append(arrivo + (" (tappa di transito)" if t.tipo == "transito" else ""))
+        giorno += t.notti
+        if t.partenza:
+            note.setdefault(giorno, []).append(f"partenza da {t.luogo} alle {t.partenza}")
+    return note
 
 
 MEZZO_HEADER = "# MEZZO DI TRASPORTO (vincolo strutturale, non un dettaglio)"
