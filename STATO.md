@@ -58,8 +58,11 @@ tetto di spesa. Guida intera della Grecia generata (14 capitoli, ~$17).
 - Il deploy Modal **non si può fare da Claude Code**: l'egress proxy blocca
   `*.modal.com` e `*.modal.run` (403). Si fa da **Google Cloud Shell**:
   `cd ~/Travelguide && git pull && modal deploy modal_app.py`
-- Test economico: campo `_tetto_usd` nel body di `/generate` (es. `0.30`)
-  limita la spesa del run (outline + primo capitolo, ~$0.50).
+- Test economico: `/generate` scrive solo l'assaggio (~$0.50) e usa sempre il
+  tetto e lo sforzo del secret. `_tetto_usd`, `_effort` e `_anteprima` nel body
+  sono **ignorati** (dall'11 dicembre 2026): non abbassano né alzano niente.
+  Per provare le regole di scrittura su un capitolo solo, senza toccare il libro:
+  `modal run modal_app.py::prova_capitolo --job-id <id> --numero <n>`.
 - Il secret Anthropic su Modal si chiama `anthropic-secret` ed espone
   `ANTHROPIC_API_KEY` (il motore legge `GUIDE_ENGINE_KEY`, c'è un ponte).
 - **Dopo ogni deploy**: `curl .../health` deve dire `{"porta":"attiva"}`. Se dice
