@@ -39,24 +39,32 @@ finisce in `da_rivedere.md`.
 
 ## Deploy su Modal
 
-Il motore è una pipeline lunga (~30-45 min): gira come funzione Modal, non
-dentro una richiesta HTTP. `modal_app.py` espone un'app FastAPI che avvia il job
-(`spawn`) e ne riporta l'avanzamento leggendo lo stato da una Volume durevole.
+Il motore è una pipeline lunga (15–20 minuti a capitolo, quindi ore per un
+libro intero): gira come funzione Modal, non dentro una richiesta HTTP.
+`modal_app.py` espone un'app FastAPI che avvia il job (`spawn`) e ne riporta
+l'avanzamento leggendo lo stato da una Volume durevole.
+
+Il deploy si fa da Google Cloud Shell, solo da `main` (da Claude Code il proxy
+blocca Modal):
 
 ```bash
-pip install modal
-modal setup                                            # oppure MODAL_TOKEN_ID / MODAL_TOKEN_SECRET
-modal secret create anthropic-guide GUIDE_ENGINE_KEY=sk-ant-...
-modal deploy modal_app.py
+cd ~/Travelguide && git checkout main && git pull && modal deploy modal_app.py
 ```
 
-Il deploy stampa l'URL pubblico dell'endpoint `web`. Contratto:
+I secret (`anthropic-secret`, `lulu-secret`, …) e i loro nomi sono in
+**CHIAVI.md**. Dopo il deploy, `GET /health` deve dire `{"porta":"attiva"}`.
 
-- `POST /generate` — body: il brief (JSON conforme a `schema/brief.py`). Ritorna
-  `{"job_id": "..."}`.
-- `GET /jobs/{job_id}` — `fase` (`in_coda` | `in_corso` | `completa` |
-  `interrotta`), avanzamento per capitolo, totali e, a fine, i link di download.
-- `GET /jobs/{job_id}/guida.md` e `/da_rivedere.md` — gli artefatti in Markdown.
+Contratto essenziale (l'elenco completo è in **STATO.md**). Tutto chiede
+l'header `X-Gate-Secret`:
+
+- `POST /generate`: body il brief (JSON conforme a `schema/brief.py`); scrive
+  solo l'assaggio. Ritorna `{"job_id": "..."}`.
+- `POST /jobs/{job_id}/completa`: il libro intero, dopo il pagamento.
+- `GET /jobs/{job_id}`: `fase` (`in_coda` | `in_corso` | `anteprima` |
+  `completa` | `interrotta`), avanzamento per capitolo, battito, totali e, a
+  fine, i link di download.
+- `GET /jobs/{job_id}/libro.pdf`, `/guida.md`, `/da_rivedere.md`: il libro.
 
 Nota costi: il credito Modal copre solo il calcolo del container; il costo delle
-generazioni (~$17 a guida) è sulla chiave Anthropic, separato.
+generazioni è sulla chiave Anthropic, separato (tetto di 40 $ a libro,
+`GUIDE_MAX_COSTO_USD`).
