@@ -358,6 +358,7 @@ def genera_guida(
     _per_questo_run("GUIDE_EFFORT_GENERAZIONE", str(effort) if effort else None)
 
     from schema.brief import Brief
+    from src.battito import Battito
     from src.guide_runner import orchestrazione
 
     import json
@@ -381,8 +382,14 @@ def genera_guida(
     def _battito() -> None:
         """Segno di vita del job: se si ferma, l'endpoint se ne accorge."""
         os.makedirs(dir_job, exist_ok=True)
-        with open(os.path.join(dir_job, "battito.json"), "w", encoding="utf-8") as f:
+        tmp = os.path.join(dir_job, ".battito.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"ts": datetime.now(timezone.utc).isoformat()}, f)
+        os.replace(tmp, os.path.join(dir_job, "battito.json"))
+
+    # Batte da solo ogni 5 minuti per tutta la scrittura, non solo quando cambia
+    # lo stato: un capitolo lungo non deve far comparire «interrotta» sul sito.
+    battito = Battito(_battito, output_volume.commit)
 
     # Il brief resta accanto al job: dopo il pagamento si completa il libro senza
     # che il client debba rimandarlo (e senza potersi inventare un brief diverso).
@@ -403,22 +410,22 @@ def genera_guida(
 
     def _pubblica(_stato: dict) -> None:
         # Rende visibile stato.json (e i file già scritti) all'endpoint web.
-        _battito()
-        output_volume.commit()
+        battito.ora()
 
-    _battito()
-    output_volume.commit()
+    battito.ora()
     try:
-        rc = orchestrazione(brief, on_progress=_pubblica, anteprima=anteprima)
+        with battito:
+            rc = orchestrazione(brief, on_progress=_pubblica, anteprima=anteprima)
     except Exception as exc:
         # Un crash (credito esaurito, errore API, ecc.) non deve lasciare la UI
-        # a girare a vuoto: lascia una traccia leggibile dall'endpoint.
+        # a girare a vuoto: lascia una traccia leggibile dall'endpoint. Il
+        # battito qui si è già fermato: dopo l'errore non batte più.
         with open(os.path.join(dir_job, "ERRORE.txt"), "w", encoding="utf-8") as f:
             f.write(f"{type(exc).__name__}: {exc}\n")
-        output_volume.commit()
+        battito.ora(scrivi=False)
         _avvisa_sito(job_id, "interrotta")
         raise
-    output_volume.commit()
+    battito.ora(scrivi=False)
 
     # 0 = libro completo, 2 = assaggio pronto, 1 = fermata (tetto, gate, riassunto).
     _avvisa_sito(job_id, {0: "completa", 2: "anteprima"}.get(rc, "interrotta"))
