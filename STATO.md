@@ -25,8 +25,10 @@ Form → intervista → `/generate` → avanzamento live per capitolo → arrest
 tetto di spesa. Guida intera della Grecia generata (14 capitoli, ~$17).
 
 ## Decisioni prese
-- **Fixer spento** (`FIXER_ENABLED=False`): i capitoli con alert non risolti si
-  consegnano e vanno in `da_rivedere.md`; la guida non si ferma.
+- **Correttore acceso** per default (`GUIDE_FIXER`, `0` lo spegne senza
+  ridiployare): ogni capitolo passa da critico e correttore. Quello che resta
+  dopo la correzione si consegna comunque e va in `da_rivedere.md`; la guida non
+  si ferma. Nessuna revisione umana prima della consegna (deciso a dicembre 2026).
 - **Intervista**: voce "il vostro autore" — reagisce, un asse per domanda,
   opzioni tappabili, chiusura col ritratto.
 - **Modello di business**: assaggio gratis (outline + intro + primo
