@@ -99,7 +99,11 @@ def carica_stato(brief: Brief, assignments: list[ChapterAssignment]) -> dict:
 def salva_stato(brief: Brief, stato: dict) -> None:
     path = _guide_dir(brief) / "stato.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(stato, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Scrittura atomica: il battito salva il volume ogni pochi minuti da un altro
+    # filo, e non deve mai pubblicare uno stato.json scritto a metà.
+    tmp = path.with_name(".stato.json.tmp")
+    tmp.write_text(json.dumps(stato, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
 
 
 def scrivi_arresto(
