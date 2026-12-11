@@ -84,6 +84,24 @@ def test_letture_chiuse(motore, percorso):
     assert c.get(percorso, headers=PORTA).status_code != 403
 
 
+def test_ogni_lettura_di_un_lavoro_passa_dalla_porta(motore):
+    """Ogni GET sotto /jobs/{id}, a qualunque profondità, passa dalla porta: anche le rotte future."""
+    c, *_ = motore(letture_chiuse=True)
+    rotte = [r.path for r in c.app.routes if "GET" in getattr(r, "methods", set()) and r.path.startswith("/jobs/")]
+    assert f"/jobs/{{job_id}}/stampa/anteprima" in rotte
+    for r in rotte:
+        percorso = r.replace("{job_id}", JOB)
+        assert c.get(percorso).status_code == 403, percorso
+
+
+def test_anteprima_di_stampa_sempre_dietro_la_porta(motore):
+    """I link ai PDF di stampa non si danno senza segreto, nemmeno con le letture aperte."""
+    c, _, d, _ = motore(letture_chiuse=False)
+    assert c.get(f"/jobs/{JOB}/stampa/anteprima").status_code == 403
+    assert c.get("/jobs/prova-accesso-000/stampa/anteprima").status_code == 403
+    assert c.get(f"/jobs/{JOB}/stampa/anteprima", headers=PORTA).status_code == 200
+
+
 def test_letture_aperte_finche_non_si_chiude(motore):
     c, *_ = motore(letture_chiuse=False)
     assert all(c.get(p).status_code != 403 for p in LETTURE)

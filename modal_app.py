@@ -1058,7 +1058,10 @@ def web():
     from fastapi.responses import JSONResponse
 
     _letture_chiuse = (os.environ.get("GATE_LETTURE") or "").strip() == "1"
-    _LETTURA_RE = _re.compile(r"^/jobs/([A-Za-z0-9_-]{1,80})(?:/[^/]*)?$")
+    # Tutto ciò che sta sotto /jobs/{id}, a qualunque profondità: con un solo
+    # livello, /jobs/{id}/stampa/anteprima restava fuori dalla porta e dava a
+    # chiunque i link ai PDF di stampa (segnalato l'11 dicembre 2026).
+    _LETTURA_RE = _re.compile(r"^/jobs/([A-Za-z0-9_-]{1,80})(?:/.*)?$")
 
     def _firma_lettura(job_id: str, scade: int) -> str:
         return _hmac.new(_gate.encode(), f"lettura|{job_id}|{scade}".encode(), hashlib.sha256).hexdigest()
@@ -1686,11 +1689,15 @@ def web():
 
     @api.get("/jobs/{job_id}/stampa/anteprima")
     def leggi_pdf_rifatti(job_id: str, request: Request):
-        """L'ultima anteprima: quando, pagine, dorso, controllo, e i link firmati ai due file."""
+        """L'ultima anteprima: quando, pagine, dorso, controllo, e i link firmati ai due file.
+
+        Solo per la pagina admin, dal server del sito: chiede la porta anche
+        quando le letture sono aperte, perché dà i link ai file di stampa."""
         import time
 
         from src.ordini_stampa import leggi_anteprima
 
+        _controlla_porta(request)
         _job_valido(job_id)
         output_volume.reload()
         dati = leggi_anteprima(job_id)
