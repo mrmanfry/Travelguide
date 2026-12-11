@@ -402,6 +402,24 @@ def scrivi_da_rivedere(
 # --------------------------------------------------------------- orchestrazione
 
 
+def capitolo_di_fermata(assignments: list[ChapterAssignment]) -> int | None:
+    """Il numero del capitolo dopo il quale l'assaggio si ferma.
+
+    Con `ANTEPRIMA_FINO_A_TAPPA` è il primo capitolo di tappa, altrimenti il
+    primo capitolo. Se l'indice non ha capitoli di tappa (per esempio un viaggio
+    di sole tappe da una notte, che l'outline mette nei collegamenti) si ripiega
+    sul primo capitolo: senza ripiego la fermata non scatterebbe mai e
+    l'assaggio diventerebbe il libro intero, gratis. None se l'indice è vuoto.
+    """
+    if not assignments:
+        return None
+    if config.ANTEPRIMA_FINO_A_TAPPA:
+        tappe = [a.numero for a in assignments if a.tipo == "tappa"]
+        if tappe:
+            return min(tappe)
+    return min(a.numero for a in assignments)
+
+
 def orchestrazione(brief: Brief, on_progress=None, anteprima: bool = False) -> int:
     """Esegue la guida. Ritorna 0 (completa), 1 (interrotta) o 2 (assaggio pronto).
 
@@ -492,6 +510,9 @@ def orchestrazione(brief: Brief, on_progress=None, anteprima: bool = False) -> i
 
     capitoli = stato["capitoli"]
     riassunti: list[str] = []
+    # Dove si ferma l'assaggio, deciso una volta sull'indice intero e non
+    # capitolo per capitolo: così non dipende da che tipo di capitoli esce.
+    fermata = capitolo_di_fermata(assignments) if anteprima else None
     costo_cumulato = float(stato.get("costo_outline") or 0.0) + float(
         stato.get("costo_coerenza") or 0.0
     )
@@ -604,7 +625,7 @@ def orchestrazione(brief: Brief, on_progress=None, anteprima: bool = False) -> i
         # ASSAGGIO: fermata voluta, non un guasto. Il lettore ha in mano
         # l'introduzione e il primo capitolo sulle sue tappe; il resto si
         # sblocca col pagamento.
-        if anteprima and (a.tipo == "tappa" or not config.ANTEPRIMA_FINO_A_TAPPA):
+        if anteprima and fermata is not None and a.numero >= fermata:
             percorso = assembla_anteprima(brief, assignments, stato)
             scrivi_libro_json(brief, assignments, stato)
             print(
@@ -626,6 +647,25 @@ def orchestrazione(brief: Brief, on_progress=None, anteprima: bool = False) -> i
             )
             _salva_il_salvabile()
             return 1
+
+    # Un assaggio non arriva mai al libro intero. Se il ciclo è finito senza
+    # fermarsi (indice vuoto, o capitoli già tutti scritti), si consegna come
+    # assaggio quello che c'è, o niente: guida.md, mappe, copertina e PDF si
+    # fanno solo dopo il pagamento, da /completa.
+    if anteprima:
+        if not _corpi_consegnati(brief, assignments, stato):
+            scrivi_arresto(
+                brief,
+                "Assaggio senza capitoli — interrotto",
+                "L'indice non ha prodotto capitoli da scrivere per l'assaggio.",
+                costo_cumulato,
+                1,
+            )
+            return 1
+        percorso = assembla_anteprima(brief, assignments, stato)
+        scrivi_libro_json(brief, assignments, stato)
+        print(f"\nASSAGGIO PRONTO (fine indice). {percorso} (costo ${costo_cumulato:.2f}).")
+        return 2
 
     # Tutti i capitoli consegnati → assemblaggio + lista di revisione.
     guida_path, costi_path = assembla_guida(brief, assignments, stato)

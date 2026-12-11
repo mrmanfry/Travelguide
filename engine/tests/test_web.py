@@ -317,3 +317,52 @@ def test_rifai_i_pdf_dalla_pagina_admin(motore, monkeypatch):
     percorso = a["link"]["interno"].split("://", 1)[1].split("/", 1)[1]
     assert c.get("/" + percorso).content == b"%PDF-anteprima"
     assert c.get(f"/stampa-file/{JOB}/anteprima-interno.pdf?scade=9999999999&firma=00").status_code == 404
+
+
+def test_assaggio_con_libro_intero_senza_pagamento_resta_chiuso(motore):
+    # Seconda serratura: se un assaggio lasciasse per errore il libro intero sul
+    # disco, senza il segno del pagamento il motore non lo dichiara completo e
+    # non ne serve né il testo né il PDF.
+    c, _m, d, _ = motore()
+    (d / "stato.json").write_text(json.dumps({"capitoli": {"1": {"stato": "approvato", "costo": 0.5}}}),
+                                  encoding="utf-8")
+    (d / "anteprima.md").write_text("# Introduzione\n\nAssaggio.\n", encoding="utf-8")
+    (d / "guida.md").write_text("# Il libro intero\n\nTutto.\n", encoding="utf-8")
+    (d / "libro.pdf").write_bytes(b"%PDF-1.7 finto")
+
+    assert c.get(f"/jobs/{JOB}", headers=PORTA).json()["fase"] != "completa"
+    assert c.get(f"/jobs/{JOB}/guida.md", headers=PORTA).status_code == 404
+    assert c.get(f"/jobs/{JOB}/libro.pdf", headers=PORTA).status_code == 404
+    assert c.get(f"/jobs/{JOB}/anteprima.md", headers=PORTA).status_code == 200
+
+    # Dopo il pagamento (/completa scrive completamento.json) il libro si apre.
+    (d / "completamento.json").write_text("{}", encoding="utf-8")
+    assert c.get(f"/jobs/{JOB}", headers=PORTA).json()["fase"] == "completa"
+    assert c.get(f"/jobs/{JOB}/guida.md", headers=PORTA).status_code == 200
+    assert c.get(f"/jobs/{JOB}/libro.pdf", headers=PORTA).status_code == 200
+
+
+def test_libro_senza_assaggio_resta_libero(motore):
+    # I libri scritti per intero da Cloud Shell non hanno assaggio: si leggono.
+    c, _m, d, _ = motore()
+    (d / "stato.json").write_text(json.dumps({"capitoli": {"1": {"stato": "approvato", "costo": 0.5}}}),
+                                  encoding="utf-8")
+    (d / "guida.md").write_text("# Il libro intero\n\nTutto.\n", encoding="utf-8")
+    assert c.get(f"/jobs/{JOB}", headers=PORTA).json()["fase"] == "completa"
+    assert c.get(f"/jobs/{JOB}/guida.md", headers=PORTA).status_code == 200
+
+
+def test_un_assaggio_non_avvisa_mai_completa(motore, monkeypatch):
+    # Se l'orchestrazione di un assaggio tornasse «libro completo», al sito va
+    # «anteprima»: «completa» è il segnale del libro pronto.
+    from src import guide_runner
+
+    _c, m, _d, _ = motore()
+    avvisi = []
+    monkeypatch.setattr(m, "_avvisa_sito", lambda job, fase, *a, **k: avvisi.append(fase))
+    monkeypatch.setattr(guide_runner, "orchestrazione", lambda brief, on_progress=None, anteprima=False: 0)
+    raw = getattr(m.genera_guida, "_raw_f_", None) or m.genera_guida.info.raw_f
+    raw(brief_dict(JOB), JOB, None, True, None)
+    assert avvisi[-1] == "anteprima"
+    raw(brief_dict(JOB), JOB, None, False, None)
+    assert avvisi[-1] == "completa"
