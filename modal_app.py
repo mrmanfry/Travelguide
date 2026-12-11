@@ -275,9 +275,11 @@ output_volume = modal.Volume.from_name("travelguide-output", create_if_missing=T
 # di Modal espone la chiave come ANTHROPIC_API_KEY; il motore legge invece
 # GUIDE_ENGINE_KEY. Il ponte in genera_guida accetta l'uno o l'altro nome.
 anthropic_secret = modal.Secret.from_name("anthropic-secret")
-# Le chiavi della Print API di Lulu (LULU_CLIENT_KEY, LULU_CLIENT_SECRET,
-# LULU_AMBIENTE=sandbox|produzione). Un secret a parte: aggiungerle a
-# anthropic-secret con --force lo riscriverebbe intero (vedi CHIAVI.md).
+# Le chiavi della Print API di Lulu: LULU_CLIENT_KEY e LULU_CLIENT_SECRET
+# (sandbox), LULU_PRODUZIONE_CLIENT_KEY e LULU_PRODUZIONE_CLIENT_SECRET
+# (produzione). L'ambiente lo sceglie l'ordine; LULU_AMBIENTE non si legge più.
+# Un secret a parte: aggiungerle a anthropic-secret con --force lo
+# riscriverebbe intero (vedi CHIAVI.md).
 lulu_secret = modal.Secret.from_name("lulu-secret")
 
 

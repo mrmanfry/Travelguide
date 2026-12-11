@@ -31,10 +31,11 @@ Gli artefatti finiscono in `engine/output/{brief_id}/` (`guida.md`,
 configurabile con la variabile d'ambiente `GUIDE_OUTPUT_ROOT` (usata dal deploy
 Modal per puntare a una Volume durevole).
 
-Il loop di correzione (`fixer` + secondo critico) è governato da
-`FIXER_ENABLED` in `engine/src/config.py`: spento (default), i capitoli con
-alert non risolti vengono comunque consegnati e marcati `da_rivedere`, e la
-lista dei problemi finisce in `da_rivedere.md`.
+Il loop di correzione (`fixer` + secondo critico) è **acceso per default**;
+si spegne senza ridiployare con `GUIDE_FIXER=0` (vedi `fixer_attivo()` in
+`engine/src/config.py`). I capitoli con alert non risolti dopo la correzione
+vengono comunque consegnati e marcati `da_rivedere`, e la lista dei problemi
+finisce in `da_rivedere.md`.
 
 ## Deploy su Modal
 

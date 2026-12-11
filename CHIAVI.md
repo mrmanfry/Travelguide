@@ -55,6 +55,9 @@ chiave che paga le generazioni.
 | Secret `anthropic-secret` → `ANTHROPIC_API_KEY` | dashboard Modal | la chiave Anthropic |
 | Secret `anthropic-secret` → `GATE_SECRET` | dashboard Modal | il segreto della porta |
 | Secret `anthropic-secret` → `SITO_BASE_URL` | dashboard Modal | dove il motore bussa a ogni cambio di fase (per le email). Senza, le notifiche restano spente |
+| Secret `anthropic-secret` → `GATE_LETTURE=1` | dashboard Modal | chiude anche le letture di un lavoro (`/jobs/{id}/...`) a chi non ha il segreto o un link firmato |
+| `SITO_EVENTO_URL`, `SITO_EVENTO_APIKEY` | dashboard Modal, facoltativi | indirizzo degli avvisi diverso da `SITO_BASE_URL/api/public/motore-evento`, e chiave per un gateway davanti (es. Supabase) |
+| `GUIDE_MAX_COSTO_USD`, `GUIDE_FIXER`, `GUIDE_MAPPE`, `GUIDE_COPERTINA_STILE`, `GUIDE_STAMPA_RICARICO_EUR`, `GUIDE_STAMPA_EMAIL`, `GUIDE_LULU_PRODOTTO` | dashboard Modal, facoltativi | interruttori, non segreti: i valori predefiniti sono nel codice (vedi la pagina «06 · Motore» su Notion) |
 
 ⚠️ **Modificare un secret non basta**: i container caldi tengono il vecchio
 valore. Dopo ogni modifica serve `modal deploy modal_app.py`.
@@ -76,7 +79,15 @@ quindi questi valori stanno nei segreti del **progetto Lovable**.
 | `MOTORE_BASE_URL` | `https://filippomanfroni--travelguide-web.modal.run` | sì |
 | `GATE_SECRET` | uguale a `GATE_SECRET` su Modal | sì |
 | `TURNSTILE_SECRET_KEY` | Secret key di Cloudflare | sì |
-| `EMAIL_ILLIMITATE` | email di prova separate da virgola, esenti dai limiti per email (non dal tetto di spesa) | no |
+| `SITO_BASE_URL` | indirizzo pubblico per i link nelle email e nel pagamento; se manca (o è un indirizzo d'anteprima) le email usano `https://stradaleggendo.com` | no |
+| `STAMPA_PER_TUTTI` | `1` apre la copia stampata a tutti; spenta, è solo per la redazione | no |
+| `EMAIL_AMMINISTRATORE` | dove arrivano gli avvisi interni (libro interrotto, stampa) | no |
+| `PROMEMORIA_CRON_SECRET` | segreto del cron che manda i promemoria sugli assaggi | sì, per i promemoria |
+
+I limiti contro gli abusi (10 € al giorno in tutto, 40 turni d'intervista e 2
+assaggi per email al giorno, Turnstile) sono nel codice del sito
+(`src/lib/gate.functions.ts`), non in variabili. Non c'è più una lista di email
+esenti: `EMAIL_ILLIMITATE` non si legge più.
 
 ⚠️ Vanno impostate **sia per l'ambiente di sviluppo sia per quello pubblicato**:
 se mancano solo in uno dei due, il sintomo è "Il servizio non è ancora
@@ -89,17 +100,47 @@ Gestito da Lovable (auth + database). URL e chiave anon stanno nel frontend
 (sono pubbliche per progetto); la service role resta lato server. Non serve
 toccarle a mano.
 
-## 6. Stripe — quando arriverà
-| Cosa | Dove va |
-|---|---|
-| Publishable key | frontend |
-| Secret key | variabile server Lovable |
-| Webhook signing secret | variabile server Lovable |
+## 6. Stripe
+Collegato tramite l'integrazione pagamenti di Lovable: le chiamate passano dal
+gateway di Lovable e le chiavi le gestisce Lovable, non si toccano a mano.
 
-Iniziare in **modalità test**: nessun denaro vero finché il flusso non è provato.
+| Nome (variabile server Lovable) | Cosa |
+|---|---|
+| `STRIPE_SANDBOX_API_KEY`, `STRIPE_LIVE_API_KEY` | chiavi di connessione, prova e vera |
+| `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, `PAYMENTS_LIVE_WEBHOOK_SECRET` | firma dei webhook, verificata in `src/lib/stripe.server.ts` |
+| `LOVABLE_API_KEY` | chiave del gateway Lovable (anche email e AI) |
+
+Il libro intero parte **solo** dal webhook Stripe con firma verificata, che
+chiama `/jobs/{id}/completa` col segreto della porta. Un pagamento di prova
+(sandbox) fa partire lavoro vero solo per un amministratore. I pagamenti veri
+restano spenti finché non c'è la partita IVA.
+
+## 7. Lulu (copia stampata)
+Un secret Modal **a parte**, `lulu-secret`, letto solo dalle funzioni di
+stampa (`anteprima_stampa`, `ordina_stampa`, `collega_lulu`) e dalla porta web. Non sta in
+`anthropic-secret` per non doverlo riscrivere intero (vedi il ⚠️ su `--force`).
+
+| Chiave (in `lulu-secret`) | Ambiente | Da dove |
+|---|---|---|
+| `LULU_CLIENT_KEY`, `LULU_CLIENT_SECRET` | sandbox: ordini finti, niente stampa né addebito | developers.sandbox.lulu.com |
+| `LULU_PRODUZIONE_CLIENT_KEY`, `LULU_PRODUZIONE_CLIENT_SECRET` | produzione: copia vera, addebitata sulla carta del conto Lulu | developers.lulu.com |
+
+- L'ambiente lo sceglie l'ordine, non un interruttore: un pagamento di prova va
+  in sandbox, uno vero in produzione. `LULU_AMBIENTE` non si legge più.
+- **Dopo aver creato o cambiato le chiavi** di un ambiente, da Cloud Shell:
+  `modal run modal_app.py::collega_lulu --ambiente sandbox` (o `produzione`).
+  Prova le chiavi e iscrive il webhook degli ordini su
+  `/lulu/webhook`. Senza, gli aggiornamenti di stato (in stampa, spedito) non
+  arrivano.
+- La firma dei webhook Lulu è un HMAC col `CLIENT_SECRET` dell'ambiente: il
+  motore accetta un webhook se torna con uno dei due segreti configurati.
+- I file di stampa che Lulu scarica (`/stampa-file/...`) hanno una firma a
+  scadenza: non serve nessuna chiave in più.
+- Le chiavi Lulu **non** vanno mai sul sito né nel frontend.
 
 ---
 
 ## Cosa non deve mai finire nel frontend
 La chiave Anthropic, `GATE_SECRET`, la Secret key di
-Turnstile, la Secret key di Stripe, la service role di Supabase.
+Turnstile, le chiavi Stripe e le firme dei webhook, le chiavi Lulu, la service
+role di Supabase.
