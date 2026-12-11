@@ -1,81 +1,153 @@
 # Stato del progetto — handoff
 
-Documento di ripresa: leggilo per riprendere il lavoro in una sessione nuova.
+Aggiornato all'11 dicembre 2026. Leggilo per riprendere il lavoro in una
+sessione nuova. La documentazione completa sta su Notion, nella pagina
+«StradaLeggendo — Documentazione» (dieci sezioni, più i database «Nodi aperti»
+e «Decisioni»). Qui c'è il riassunto per partire.
 
 ## Cos'è
-Motore che, da un brief di viaggio, scrive una guida-libro personalizzata
-(capitoli narrativi, verificati con ricerca web, con critica e lista di
-revisione). Attorno, un prototipo web: form → intervista AI → generazione →
-lettura.
+**Strada Leggendo** (stradaleggendo.com) fa libri di viaggio personalizzati.
+Il cliente racconta il viaggio in un'intervista, riceve gratis un assaggio,
+paga e riceve il libro intero in PDF. Può anche ordinare la copia stampata,
+che stampa e spedisce Lulu.
 
-## Architettura
-- `engine/` — motore Python (indipendente dall'host). Vedi README.
-- `modal_app.py` — il motore esposto come servizio su **Modal**.
-  Endpoint live: `https://filippomanfroni--travelguide-web.modal.run`
-  (`/health`, `POST /intervista`, `POST /generate`, `GET /jobs/{id}`,
-  `GET /jobs/{id}/guida.md`, `/da_rivedere.md`).
-- Frontend **Lovable** (React): progetto `4a6b4fed-5e13-4cf0-ab64-4fddcd1d32a2`
-  preview `https://id-preview--4a6b4fed-5e13-4cf0-ab64-4fddcd1d32a2.lovable.app`
-  Flusso: Landing → Form brief → Intervista → Avanzamento → Guida.
+## Dove sta il codice
+- **`main` è il codice vivo** e i deploy partono solo da lì. Si lavora su un
+  branch e si fonde in `main` con una PR (PR #1–#5 fuse).
+- `engine/`: il motore in Python, indipendente dall'host (vedi `README.md`).
+  `engine/stampa/` impagina il PDF con WeasyPrint e fa copertine e icone.
+- `modal_app.py`: il motore esposto come servizio su Modal.
+- `design/`: bozze HTML delle schermate. `marketing/`: materiali.
+- **Il sito non è in questo repo.** Sta su Lovable, progetto
+  `4a6b4fed-5e13-4cf0-ab64-4fddcd1d32a2`. La libreria grafica (design system
+  «StradaLeggendo») è il progetto Lovable `eb835540-287e-445d-b51a-67a324015071`.
 
-Branch di lavoro: `claude/guida-grecia-ycoy3u` (PR #1 aperta verso `main`).
+## Architettura in breve
+| Pezzo | Dove | Cosa fa |
+|---|---|---|
+| Sito | Lovable (TanStack Start + Supabase) | Accesso con codice via email, intervista, lettura dei documenti caricati (Gemini 3.8 Flash via Lovable AI), Turnstile, limiti anti-abuso, pagamento Stripe, email, pagine del libro, admin |
+| Motore | Modal, app `travelguide`, volume `travelguide-output` | Intervista, assaggio, libro intero, PDF, mappe, copertine, stampa Lulu |
+| Modelli | API Anthropic | Scrittura, critico, correttore, intervista, coerenza. La chiave sta solo nel secret Modal |
+| Stampa | Lulu | Preventivo, stampa, spedizione. Le chiavi stanno solo nel secret Modal `lulu-secret` |
+| Mappe | OpenStreetMap | Le mappe delle tappe nel libro |
 
-## Cosa funziona (provato end-to-end)
-Form → intervista → `/generate` → avanzamento live per capitolo → arresto al
-tetto di spesa. Guida intera della Grecia generata (14 capitoli, ~$17).
+Indirizzo del motore: `https://filippomanfroni--travelguide-web.modal.run`.
+
+**Endpoint del motore**
+- `GET /health`.
+- `POST /intervista`, `POST /coerenza`: i turni dell'intervista e il controllo
+  del brief.
+- `POST /generate`: solo l'assaggio. Ignora i campi `_tetto_usd`, `_effort` e
+  `_anteprima` del body e usa sempre i valori del secret.
+- `POST /jobs/{id}/completa`: il libro intero. Il sito lo chiama solo dopo il
+  webhook Stripe con firma verificata.
+- `GET /jobs/{id}`: fase, avanzamento per capitolo, battito, prezzo.
+- `POST /jobs/{id}/link`, `GET /jobs/{id}/libro.pdf`, `libro.json`,
+  `anteprima.md`, `guida.md`, `parziale.md`, `da_rivedere.md`: i file del libro.
+- `POST /jobs/{id}/mappe`.
+- `POST /jobs/{id}/stampa/preventivo`, `POST /jobs/{id}/stampa`,
+  `/jobs/{id}/stampa/anteprima`, `GET /jobs/{id}/stampa`: la stampa Lulu.
+- `POST /prova-avviso`: prova degli avvisi al sito.
+
+**La porta.** Tutto chiede l'header `X-Gate-Secret`, che ha solo il sito.
+Le letture sotto `/jobs/{id}`, a qualunque profondità, sono chiuse da
+`GATE_LETTURE=1`; l'anteprima di stampa chiede il segreto sempre. Fanno
+eccezione `/health`, i file di stampa per Lulu (`/stampa-file/…`, solo con link
+firmato e non scaduto) e `POST /lulu/webhook` (solo con la firma HMAC di Lulu).
+
+## Cosa funziona (provato con libri veri)
+- **Il percorso intero:** intervista → assaggio → paywall → Stripe → libro
+  intero → email «libro pronto» → PDF scaricabile.
+- **Tempi reali:** 15–20 minuti a capitolo. Un libro di 5 capitoli ha richiesto
+  1 h 36 min, uno di 6 capitoli 34 min. Il sito ora promette «fra X e Y ore» in
+  base ai capitoli (`stimaScrittura`, da pubblicare).
+- **Il battito:** durante la scrittura il motore aggiorna `battito.json` ogni
+  5 minuti. Il sito segna «interrotta» dopo 25 minuti di silenzio.
+- **PDF:** WeasyPrint, testo in Garamond 11,5 con interlinea 1,5, tre colori
+  d'accento (terracotta, blu-ardesia, bronzo).
+- **Copertina pop:** titolo in Archivo Black, fondo da una tavolozza chiusa,
+  un'icona del viaggio. Se l'icona non c'è, la disegna il modello al volo.
+- **Mappe** delle tappe da OpenStreetMap.
+- **Stampa Lulu:** preventivo, ordine e stato dell'ordine via webhook. Per ora
+  solo per l'admin (`STAMPA_PER_TUTTI` spento). Il primo ordine vero,
+  n. 3260693, è in arrivo.
 
 ## Decisioni prese
-- **Correttore acceso** per default (`GUIDE_FIXER`, `0` lo spegne senza
-  ridiployare): ogni capitolo passa da critico e correttore. Quello che resta
-  dopo la correzione si consegna comunque e va in `da_rivedere.md`; la guida non
-  si ferma. Nessuna revisione umana prima della consegna (deciso a dicembre 2026).
-- **Intervista**: voce "il vostro autore" — reagisce, un asse per domanda,
-  opzioni tappabili, chiusura col ritratto.
-- **Modello di business**: assaggio gratis (outline + intro + primo
-  capitolo-tappa) → paywall → libro intero. Mai spendere i ~$17 prima
-  dell'incasso.
-- **Prezzo per dimensione del libro**, svelato dopo l'outline:
-  €19 (5-7 cap) / €29 (8-12) / €39 (13-18) / €49 (19+).
-- **Anti-abuso**: login magic link + Google (Supabase via Lovable) + Cloudflare
-  Turnstile + **tetto di spesa globale €10/giorno** + limite per email + Modal
-  chiuso con un segreto (solo la "porta" lo chiama).
-
-## Fatto
-- **Fase 1 — la porta.** Supabase auth (magic link + Google), Turnstile, tetto
-  €10/giorno e limite per email nelle Edge Function; Modal accetta solo chiamate
-  con l'header `X-Gate-Secret`.
-- **Fase 2 — assaggio servito.** `anteprima=True` ferma il motore dopo
-  l'introduzione e scrive `anteprima.md`; `/jobs` risponde fase `anteprima` con
-  il link e con `libro: {capitoli, prezzo_eur}` per il paywall.
+- **Prezzo per capitoli:** 19 € fino a 7, 29 € fino a 12, 39 € fino a 18, 49 €
+  oltre (`prezzo_eur` in `modal_app.py`, uguale nel sito e in Stripe).
+- **Correttore acceso** per default (`GUIDE_FIXER=0` lo spegne): ogni capitolo
+  passa da critico e correttore prima del successivo. Quello che resta si
+  consegna comunque e va in `da_rivedere.md`. **Nessuna revisione umana** prima
+  della consegna.
+- **Assaggio = sola introduzione** (`ANTEPRIMA_FINO_A_TAPPA=False`, circa
+  0,5 $). Fino al primo capitolo-tappa costerebbe circa 4 $: da valutare quando
+  gli incassi lo reggono.
+- **Tetti del motore:** 40 $ per libro (`GUIDE_MAX_COSTO_USD`) e 6 ore per libro
+  (timeout di `genera_guida`). Il limite di 6 ore resta così.
+- **Limiti anti-abuso nel sito, non nel motore:** 10 €/giorno in tutto, 40 turni
+  di intervista e 2 assaggi per email, Turnstile (`gate.functions.ts`). Il
+  motore si fida di chi ha il segreto.
+- **Lettura dei documenti con Gemini sul sito.** La chiave Anthropic resta solo
+  su Modal.
+- **Icone di copertina:**
+  - il lettore alla cieca dice solo cosa vede; il critico sa qual è la meta;
+  - niente bandiere né scritte aggiunte per far capire il paese;
+  - nessun giro di rifinitura: si tiene la prima bozza che passa;
+  - un monumento va in copertina solo se il luogo è una tappa del viaggio;
+  - per le mete più richieste c'è una libreria curata, scelta a mano tra
+    quattro varianti.
 
 ## Prossimi passi
-1. **Fase 3 — pagamenti.** Stripe: paywall col prezzo che `/jobs` già espone →
-   sblocco → generazione del libro intero (~45 min, async).
-2. **Email di consegna** ("il vostro libro è pronto"): dopo il pagamento
-   l'attesa è lunga, serve avvisare.
-3. **Look di produzione** con Claude Design (traccia separata).
-4. Poi: PDF del libro; avviso quando il credito Anthropic scende sotto soglia.
+1. **Partita IVA**, poi pagamenti veri su Stripe, prezzi IVA inclusa, ricevute,
+   privacy policy e infine `STAMPA_PER_TUTTI=1`.
+2. **Ricarica automatica del credito Anthropic** con un tetto mensile: l'8
+   dicembre il credito è finito.
+3. **Virata pop del sito:** il prompt 3 è lanciato. Poi si ripubblica il sito,
+   e con lui vanno online la correzione del pagamento della stampa e la stima
+   dei tempi. Va anche tolta la frase «N capitoli sono in rilettura».
+4. **Campi della scheda nel sito** (origine, tipo di tappa, orari di arrivo e
+   partenza): il motore è già pronto.
+5. **Motore:** passare al sito colori e immagine della copertina, per le pagine
+   del libro nel suo colore.
+6. **Icone approvate nel repo:** quelle scelte con `approva_icone` stanno solo
+   sul volume Modal; nel repo ci sono le prime quattro (taxi, Fuji, pastel de
+   nata, Tour Eiffel).
+7. **Foto vere del libro stampato** e controllo della copia Lulu 3260693.
+8. **Misurare** revisioni e costo sul prossimo libro vero.
+
+I nodi minori (CORS aperto, fascia di budget, pagina `/guida/$jobId`, nomi dei
+progetti Lovable…) sono nel database «Nodi aperti» su Notion.
 
 ## Note operative
-- Il deploy Modal **non si può fare da Claude Code**: l'egress proxy blocca
-  `*.modal.com` e `*.modal.run` (403). Si fa da **Google Cloud Shell**:
-  `cd ~/Travelguide && git pull && modal deploy modal_app.py`
-- Test economico: `/generate` scrive solo l'assaggio (~$0.50) e usa sempre il
-  tetto e lo sforzo del secret. `_tetto_usd`, `_effort` e `_anteprima` nel body
-  sono **ignorati** (dall'11 dicembre 2026): non abbassano né alzano niente.
-  Per provare le regole di scrittura su un capitolo solo, senza toccare il libro:
-  `modal run modal_app.py::prova_capitolo --job-id <id> --numero <n>`.
-- Il secret Anthropic su Modal si chiama `anthropic-secret` ed espone
-  `ANTHROPIC_API_KEY` (il motore legge `GUIDE_ENGINE_KEY`, c'è un ponte).
-- **Dopo ogni deploy**: `curl .../health` deve dire `{"porta":"attiva"}`. Se dice
+- **Deploy solo da Google Cloud Shell, solo da `main`.** Da Claude Code non si
+  può: il proxy blocca `*.modal.com` e `*.modal.run`.
+  ```
+  cd ~/Travelguide && git checkout main && git pull && modal deploy modal_app.py
+  ```
+- **Dopo ogni deploy:** `curl .../health` deve dire `{"porta":"attiva"}`. Se dice
   `DISATTIVATA` manca `GATE_SECRET` e gli endpoint costosi sono aperti.
-- Modificare un secret su Modal **non basta**: i container caldi tengono il
+- **Cambiare un secret su Modal non basta:** i container caldi tengono il
   vecchio valore, serve un nuovo `modal deploy`.
-- L'assaggio è la sola introduzione (`ANTEPRIMA_FINO_A_TAPPA=False`), ~$0.5 a
-  utente: col tetto di €10/giorno regge una decina di assaggi. Rimettere `True`
-  (assaggio fino al primo capitolo-tappa, ~$4) quando Stripe incassa e il tetto
-  sale.
+- Il secret Anthropic su Modal si chiama `anthropic-secret` ed espone
+  `ANTHROPIC_API_KEY`; il motore legge `GUIDE_ENGINE_KEY`, c'è un ponte.
+- **Prove economiche:** `/generate` scrive solo l'assaggio (circa 0,5 $). Per un
+  capitolo solo, senza toccare il libro:
+  `modal run modal_app.py::prova_capitolo --job-id <id> --numero <n>`.
+- **Prove del codice:** `cd engine && python3 -m pytest -q`. Girano anche su
+  GitHub a ogni push (`.github/workflows/prove.yml`), senza segreti né rete.
+- **Comandi utili** (`modal run modal_app.py::<nome>`):
+  - `rifai_copertina --job-id <id>`: rifà la copertina e il PDF del cliente;
+  - `prova_copertina --luogo "<meta>"`: prova una copertina;
+  - `varianti_icone --mete a,b`, `foglio_varianti`, `approva_icone`: la
+    libreria curata delle icone;
+  - `collega_lulu`: prova le chiavi Lulu e registra il webhook.
+- **Scaricare un file dal volume:**
+  ```
+  modal volume get --force travelguide-output /output/<percorso> ~/<file>
+  cloudshell download ~/<file>
+  ```
 
 ## Chiavi e segreti
-Vedi **CHIAVI.md**: mappa completa di dove vive ogni valore (Anthropic, Modal,
-Cloudflare, Lovable, Supabase) e degli errori tipici quando divergono.
+Vedi **CHIAVI.md**: dove vive ogni valore (Anthropic, Modal, Lulu, Cloudflare,
+Lovable, Stripe, Supabase) e gli errori tipici quando divergono. In chat non si
+incolla mai nessuna chiave.
