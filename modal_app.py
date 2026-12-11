@@ -205,6 +205,22 @@ def _controprova(url: str, codice: int, corpo: str) -> None:
     )
 
 
+def libro_sbloccato(dir_job: str) -> bool:
+    """Il libro intero di questo lavoro si può servire?
+
+    Un lavoro nato come assaggio (c'è anteprima.md) si sblocca solo col
+    pagamento, che /completa segna in completamento.json. I lavori senza
+    assaggio (libri scritti per intero da Cloud Shell) restano liberi. È la
+    seconda serratura: se un giorno un assaggio scrivesse per errore il libro
+    intero, il motore non lo dichiara completo e non ne serve i file.
+    """
+    import os
+
+    if not os.path.exists(os.path.join(dir_job, "anteprima.md")):
+        return True
+    return os.path.exists(os.path.join(dir_job, "completamento.json"))
+
+
 def prezzo_eur(capitoli: int) -> int:
     """Prezzo del libro in base alla sua dimensione (numero di capitoli).
 
@@ -430,7 +446,16 @@ def genera_guida(
     battito.ora(scrivi=False)
 
     # 0 = libro completo, 2 = assaggio pronto, 1 = fermata (tetto, gate, riassunto).
-    _avvisa_sito(job_id, {0: "completa", 2: "anteprima"}.get(rc, "interrotta"))
+    fase = {0: "completa", 2: "anteprima"}.get(rc, "interrotta")
+    if anteprima and fase == "completa":
+        # Non deve succedere (l'assaggio si ferma prima): se succede, al sito non
+        # si dice «completa», che è il segnale del libro pronto.
+        import sys
+
+        print(f"Job {job_id}: assaggio finito come libro intero, segnalato come assaggio.",
+              file=sys.stderr)
+        fase = "anteprima"
+    _avvisa_sito(job_id, fase)
     return rc
 
 
@@ -1452,7 +1477,7 @@ def web():
             + float(stato.get("costo_coerenza") or 0.0)
         )
 
-        completa = os.path.exists(os.path.join(d, "guida.md"))
+        completa = os.path.exists(os.path.join(d, "guida.md")) and libro_sbloccato(d)
         arresto = None
         arresto_path = os.path.join(d, "ARRESTO.txt")
         if os.path.exists(arresto_path):
@@ -1804,6 +1829,8 @@ def web():
 
         output_volume.reload()
         d = _job_dir(job_id)
+        if not libro_sbloccato(d):
+            raise HTTPException(status_code=404, detail="Il libro intero si sblocca col pagamento.")
 
         # Il nome del file è il titolo del libro: nella cartella Download deve
         # comparire «Il Giappone in quattro (poi in due).pdf», non il nome della
@@ -1913,6 +1940,9 @@ def web():
 
     @api.get("/jobs/{job_id}/guida.md")
     def scarica_guida(job_id: str):
+        output_volume.reload()
+        if not libro_sbloccato(_job_dir(job_id)):
+            raise HTTPException(status_code=404, detail="Il libro intero si sblocca col pagamento.")
         return _servi_file(job_id, "guida.md")
 
     @api.get("/jobs/{job_id}/da_rivedere.md")
