@@ -208,6 +208,44 @@ def test_tetto_e_sforzo_valgono_solo_per_il_loro_run(monkeypatch):
     assert os.environ["GUIDE_EFFORT_GENERAZIONE"] == "medium"
 
 
+def test_assaggio_ignora_tetto_e_sforzo_mandati_dal_chiamante(motore, monkeypatch):
+    # /generate fa solo l'assaggio: chi la chiama non deve poterne alzare il
+    # budget. Il run parte davvero (con l'orchestrazione finta) e si guarda il
+    # tetto e lo sforzo che il motore vede in quel momento.
+    import os
+
+    from src import config as cfg
+    from src import guide_runner
+
+    c, m, _d, _ = motore()
+    monkeypatch.setattr(m, "_VALORI_DEL_SECRET", {})
+    monkeypatch.setenv("GUIDE_MAX_COSTO_USD", "40")          # come nel secret
+    monkeypatch.setenv("GUIDE_EFFORT_GENERAZIONE", "medium")
+    monkeypatch.setattr(m, "_avvisa_sito", lambda *a, **k: None)
+
+    visti = {}
+
+    def orchestrazione_finta(brief, on_progress=None, anteprima=False):
+        visti.update(tetto=cfg.max_costo_guida_usd(), sforzo=os.environ.get("GUIDE_EFFORT_GENERAZIONE"),
+                     anteprima=anteprima, campi=[k for k in brief.model_dump() if k.startswith("_")])
+        return 2
+
+    monkeypatch.setattr(guide_runner, "orchestrazione", orchestrazione_finta)
+    raw = getattr(m.genera_guida, "_raw_f_", None) or m.genera_guida.info.raw_f
+    partiti = []
+    monkeypatch.setattr(m, "genera_guida", types.SimpleNamespace(
+        spawn=lambda *a: (partiti.append(a), raw(*a))))
+
+    corpo = {**brief_dict("x"), "_tetto_usd": 1000, "_effort": "max", "_anteprima": False}
+    r = c.post("/generate", json=corpo, headers=PORTA)
+    assert r.status_code == 200
+
+    _brief, _job, tetto, anteprima, sforzo = partiti[0]
+    assert (tetto, anteprima, sforzo) == (None, True, None)
+    assert not any(k.startswith("_") for k in _brief)
+    assert visti == {"tetto": 40.0, "sforzo": "medium", "anteprima": True, "campi": []}
+
+
 def test_avviso_al_sito_spostato(monkeypatch, capsys):
     # Il sito è passato al dominio vero: il vecchio risponde 307 a tutto. Il log
     # deve dire dove si è spostato, non che «la porta non esiste».

@@ -1264,23 +1264,25 @@ def web():
 
     @api.post("/generate")
     def generate(brief: dict, request: Request):
-        """Avvia una generazione. Ritorna il job_id per il polling.
+        """Avvia l'assaggio di un libro. Ritorna il job_id per il polling.
 
-        Campi opzionali nel body, estratti e non passati al motore come parte
-        del brief:
-
-        * `_tetto_usd` — budget di spesa del run (test a basso costo).
-        * `_effort` — sforzo di scrittura per QUESTO run (low|medium|high|
-          xhigh|max). Serve a confrontare due configurazioni sullo stesso brief
-          senza ridiployare.
+        Da qui esce solo l'assaggio, con il tetto di spesa e lo sforzo
+        configurati sul server. I campi `_tetto_usd`, `_effort` e `_anteprima`
+        nel body si tolgono dal brief e si IGNORANO: prima `_tetto_usd` e
+        `_effort` passavano al run, e chi chiamava questa porta poteva alzare il
+        budget dell'assaggio. Il sito non li manda (li toglie già lui); per una
+        prova a basso costo si usano le funzioni Modal da Cloud Shell.
         """
         _controlla_porta(request)
         if not isinstance(brief, dict) or not brief:
             raise HTTPException(status_code=400, detail="Brief mancante o non valido.")
         brief = dict(brief)
-        tetto_usd = brief.pop("_tetto_usd", None)
-        effort = brief.pop("_effort", None)
-        brief.pop("_anteprima", None)  # ignorato di proposito, vedi sotto
+        ignorati = [k for k in ("_tetto_usd", "_effort", "_anteprima") if k in brief]
+        for k in ignorati:
+            brief.pop(k)
+        if ignorati:
+            print(f"/generate: ignorati {', '.join(ignorati)} (l'assaggio usa i valori del server)",
+                  file=sys.stderr)
         job_id = uuid.uuid4().hex[:12]
         # La scheda si controlla qui, non nel container: se è rotta il sito lo
         # deve sapere subito, con il perché, e non scoprirlo da un job morto.
@@ -1295,8 +1297,9 @@ def web():
         # Il libro intero (~17 $) si scrive unicamente da /completa, che richiede
         # il segreto ed è chiamato solo dal webhook del pagamento. Così la via
         # costosa è irraggiungibile per costruzione, e non dipende dal fatto che
-        # il codice del sito ricordi di chiedere l'assaggio.
-        genera_guida.spawn(brief, job_id, tetto_usd, True, effort)
+        # il codice del sito ricordi di chiedere l'assaggio. Tetto e sforzo:
+        # None, cioè quelli del secret.
+        genera_guida.spawn(brief, job_id, None, True, None)
         return {"job_id": job_id}
 
     @api.post("/jobs/{job_id}/completa")
