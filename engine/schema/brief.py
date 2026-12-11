@@ -1,9 +1,29 @@
 """Contratto dati del sistema: modelli Pydantic v2 per brief e assignment."""
 
+import re
 from datetime import date
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+ORARIO_RE = re.compile(r"(\d{1,2})\s*[:.h]\s*(\d{2})")
+
+
+def orario(v) -> Optional[str]:
+    """«18:40», «18.40», «ore 8:05», «8h05» -> «18:40», «08:05». Altro -> None.
+
+    Un orario che non si legge si lascia cadere invece di rifiutare la scheda:
+    fermare il libro per un orario scritto male sarebbe peggio che non averlo.
+    """
+    if v is None:
+        return None
+    m = ORARIO_RE.search(str(v))
+    if not m:
+        return None
+    ore, minuti = int(m.group(1)), int(m.group(2))
+    if ore > 23 or minuti > 59:
+        return None
+    return f"{ore:02d}:{minuti:02d}"
 
 
 class Tappa(BaseModel):
@@ -13,6 +33,19 @@ class Tappa(BaseModel):
     notti: int
     hotel: Optional[str] = None
     note_logistica: Optional[str] = None
+    # Soggiorno (ci si dorme, ci si vive) o transito (ci si passa: una sosta sulla
+    # strada, un cambio di treno). Senza, decide il numero di notti.
+    tipo: Optional[Literal["soggiorno", "transito"]] = None
+    # Orari «HH:MM»: quando si arriva alla tappa e quando se ne riparte. Sulla
+    # prima tappa l'arrivo è l'arrivo del viaggio, sull'ultima la partenza è il
+    # ritorno: dicono quanto valgono il primo e l'ultimo giorno.
+    arrivo: Optional[str] = None
+    partenza: Optional[str] = None
+
+    @field_validator("arrivo", "partenza", mode="before")
+    @classmethod
+    def _orario(cls, v):
+        return orario(v)
 
 
 class DateViaggio(BaseModel):
@@ -126,7 +159,16 @@ class Brief(BaseModel):
         "misto",
     ] = "misto"
     note_mezzo: Optional[str] = None
+    # Da dove si parte (e si torna): la città di casa o l'aeroporto. Dice quanto
+    # pesano il viaggio d'andata e quello di ritorno sul primo e sull'ultimo giorno.
+    origine: Optional[str] = None
     programma: Optional[Programma] = None
+
+    @field_validator("origine", mode="before")
+    @classmethod
+    def _origine(cls, v):
+        testo = str(v or "").strip()
+        return testo or None
 
     @property
     def giorni(self) -> int:

@@ -1,0 +1,61 @@
+"""I campi della scheda che prima si perdevano: tipo di tappa, punto di partenza, orari."""
+
+import json
+
+import pytest
+
+from schema.brief import Brief, orario
+from src.chapter_runner import build_calendar_block, build_system_blocks
+from tests.conftest import brief_dict
+
+
+@pytest.mark.parametrize("scritto, letto", [
+    ("18:40", "18:40"), ("18.40", "18:40"), ("ore 8:05", "08:05"), ("8h05", "08:05"),
+    ("25:00", None), ("domani", None), ("", None), (None, None),
+])
+def test_orari(scritto, letto):
+    assert orario(scritto) == letto
+
+
+def _viaggio(**cambi):
+    dati = {**brief_dict("scheda"), "date": {"inizio": "2027-05-10", "fine": "2027-05-15"},
+            "tappe": [
+                {"ordine": 1, "luogo": "Lisbona", "notti": 3, "arrivo": "ore 18.40"},
+                {"ordine": 2, "luogo": "Coimbra", "notti": 0, "tipo": "transito", "arrivo": "11:00",
+                 "partenza": "15:30"},
+                {"ordine": 3, "luogo": "Porto", "notti": 2, "partenza": "10:15"},
+            ], **cambi}
+    return Brief.model_validate(dati)
+
+
+def test_i_campi_nuovi_arrivano_al_motore():
+    b = _viaggio(origine="  Milano Malpensa ")
+    assert b.origine == "Milano Malpensa"
+    assert [t.arrivo for t in b.tappe] == ["18:40", "11:00", None]
+    assert b.tappe[1].tipo == "transito" and b.tappe[2].partenza == "10:15"
+    # Un orario scritto male si perde, ma la scheda passa: il libro non si ferma.
+    assert Brief.model_validate({**brief_dict("x"), "tappe": [
+        {"ordine": 1, "luogo": "Lisbona", "notti": 3, "arrivo": "di sera"}]}).tappe[0].arrivo is None
+    # Chi scrive li vede: stanno nel brief che va nel contesto.
+    contesto = build_system_blocks(b)[1]["text"]
+    assert '"origine": "Milano Malpensa"' in contesto and '"tipo": "transito"' in contesto
+
+
+def test_il_calendario_dice_arrivi_partenze_e_soste():
+    righe = build_calendar_block(_viaggio(origine="Milano")).splitlines()
+    assert righe[0].startswith("# CALENDARIO") and righe[1].startswith("Si parte da Milano")
+    giorni = righe[2:]
+    assert len(giorni) == 6
+    assert giorni[0].startswith("2027-05-10") and giorni[0].endswith("— Lisbona — arrivo a Lisbona alle 18:40")
+    # Giorno 4: si lascia Lisbona e ci si ferma a Coimbra di passaggio, senza dormirci.
+    assert giorni[3].startswith("2027-05-13")
+    assert "sosta di passaggio a Coimbra (arrivo 11:00, ripartenza 15:30)" in giorni[3]
+    assert giorni[5].startswith("2027-05-15") and giorni[5].endswith("partenza da Porto alle 10:15")
+
+
+def test_senza_i_campi_nuovi_il_calendario_non_cambia():
+    """Le schede di prima producono lo stesso calendario di prima, byte per byte (la cache)."""
+    testo = build_calendar_block(Brief.model_validate(brief_dict("vecchia")))
+    for parola in ("arrivo", "partenza", "sosta", "Si parte"):
+        assert parola not in testo
+    assert json.loads(json.dumps(brief_dict("vecchia")))   # la scheda di prova resta valida
