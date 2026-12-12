@@ -54,6 +54,23 @@ class DateViaggio(BaseModel):
     flessibili: bool = False
     mese: Optional[str] = None
 
+    @field_validator("inizio", "fine", mode="before")
+    @classmethod
+    def _data(cls, v):
+        # Il sito manda "" quando una data non c'è (succede dopo la lettura di un
+        # documento). Come per gli orari: una data vuota o illeggibile si lascia
+        # cadere, non ferma l'assaggio. Il 12 dicembre 2026 due assaggi sono
+        # stati rifiutati così, e il sito diceva «la redazione è occupata».
+        if v is None or isinstance(v, date):
+            return v
+        testo = str(v).strip()
+        if not testo:
+            return None
+        try:
+            return date.fromisoformat(testo[:10])
+        except ValueError:
+            return None
+
 
 class Viaggiatori(BaseModel):
     adulti: int = 2
@@ -163,6 +180,12 @@ class Brief(BaseModel):
     # pesano il viaggio d'andata e quello di ritorno sul primo e sull'ultimo giorno.
     origine: Optional[str] = None
     programma: Optional[Programma] = None
+
+    @field_validator("mezzo", mode="before")
+    @classmethod
+    def _mezzo(cls, v):
+        # Mezzo non scelto ("" o assente): vale il predefinito, non un rifiuto.
+        return v if isinstance(v, str) and v.strip() else "misto"
 
     @field_validator("origine", mode="before")
     @classmethod
