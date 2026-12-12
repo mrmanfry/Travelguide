@@ -88,11 +88,17 @@ prima di arrivare alle rotte. `/docs`, `/redoc` e `/openapi.json` sono spenti.
   di capitolo che decide il modello. Un assaggio non scrive mai `guida.md` né il
   PDF, e il motore serve il libro intero di un lavoro nato come assaggio solo
   dopo il pagamento (`completamento.json`).
-- **Tetti del motore:** 40 $ per libro (`GUIDE_MAX_COSTO_USD`) e 6 ore per libro
-  (timeout di `genera_guida`). Il limite di 6 ore resta così.
-- **Limiti anti-abuso nel sito, non nel motore:** 10 €/giorno in tutto, 40 turni
-  di intervista e 2 assaggi per email, Turnstile (`gate.functions.ts`). Il
-  motore si fida di chi ha il segreto.
+- **Tetti del motore:** 40 $ per libro (`GUIDE_MAX_COSTO_USD`), 6 ore per libro
+  (timeout di `genera_guida`) e **100 $ al giorno** per tutto il motore, libri
+  pagati inclusi (`GUIDE_TETTO_GIORNO_USD`, dal 12 dicembre 2026). Il tetto del
+  giorno conta stime prudenti prenotate prima di partire, in `_spesa/` sul
+  volume; oltre, la porta risponde 429 e un libro pagato resta `da_riprovare`
+  sul sito, da rilanciare a mano.
+- **Limiti anti-abuso nel sito:** 10 €/giorno, 40 turni di intervista e
+  2 assaggi per email, Turnstile (`gate.functions.ts`). Il motore si fida di chi
+  ha il segreto; se il segreto esce, il freno è il tetto del giorno.
+- **`GATE_SECRET` generato** con `openssl rand -hex 32`, mai scelto a mano:
+  procedura di cambio in `CHIAVI.md`.
 - **Lettura dei documenti con Gemini sul sito.** La chiave Anthropic resta solo
   su Modal.
 - **Icone di copertina:**

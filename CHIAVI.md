@@ -57,10 +57,38 @@ chiave che paga le generazioni.
 | Secret `anthropic-secret` → `SITO_BASE_URL` | dashboard Modal | dove il motore bussa a ogni cambio di fase (per le email). Senza, le notifiche restano spente |
 | Secret `anthropic-secret` → `GATE_LETTURE=1` | dashboard Modal | chiude anche le letture di un lavoro (`/jobs/{id}/...`) a chi non ha il segreto o un link firmato |
 | `SITO_EVENTO_URL`, `SITO_EVENTO_APIKEY` | dashboard Modal, facoltativi | indirizzo degli avvisi diverso da `SITO_BASE_URL/api/public/motore-evento`, e chiave per un gateway davanti (es. Supabase) |
-| `GUIDE_MAX_COSTO_USD`, `GUIDE_FIXER`, `GUIDE_MAPPE`, `GUIDE_COPERTINA_STILE`, `GUIDE_STAMPA_RICARICO_EUR`, `GUIDE_STAMPA_EMAIL`, `GUIDE_LULU_PRODOTTO` | dashboard Modal, facoltativi | interruttori, non segreti: i valori predefiniti sono nel codice (vedi la pagina «06 · Motore» su Notion) |
+| `GUIDE_MAX_COSTO_USD`, `GUIDE_TETTO_GIORNO_USD`, `GUIDE_FIXER`, `GUIDE_MAPPE`, `GUIDE_COPERTINA_STILE`, `GUIDE_STAMPA_RICARICO_EUR`, `GUIDE_STAMPA_EMAIL`, `GUIDE_LULU_PRODOTTO` | dashboard Modal, facoltativi | interruttori, non segreti: i valori predefiniti sono nel codice (vedi la pagina «06 · Motore» su Notion) |
 
 ⚠️ **Modificare un secret non basta**: i container caldi tengono il vecchio
 valore. Dopo ogni modifica serve `modal deploy modal_app.py`.
+
+### Com'è fatto `GATE_SECRET`, e come si cambia
+Apre tutto: chi lo ha chiama `/completa` per qualunque lavoro, firma i link ai
+libri e ordina stampe su Lulu. Deve essere una stringa **generata**, mai una
+password scelta a mano: i link firmati del motore sono un HMAC con questa
+chiave, quindi una password debole si indovina offline, senza bussare.
+Se all'avvio i log di Modal dicono `GATE_SECRET di soli N caratteri`, va cambiato.
+
+Per cambiarlo, in un momento in cui nessun libro si sta scrivendo:
+1. In Cloud Shell: `openssl rand -hex 32` (64 caratteri). Copialo **una volta**
+   in un posto tuo; non incollarlo in chat.
+2. Dashboard Modal → Secrets → `anthropic-secret` → modifica solo `GATE_SECRET`.
+3. Lovable → progetto StradaLeggendo → Cloud → Secrets → `GATE_SECRET`, stesso valore.
+4. `modal deploy modal_app.py`.
+5. Verifica: un turno di intervista sul sito. Se risponde «L'atelier è occupato»,
+   i due valori non coincidono.
+
+I link firmati usciti col segreto vecchio smettono di funzionare: il sito li
+rifirma da solo alla prossima apertura.
+
+### Tetto di spesa del giorno (`GUIDE_TETTO_GIORNO_USD`)
+Il motore non spende più di **100 $ al giorno** (UTC), libri pagati inclusi, chiunque
+lo chiami: è il freno se `GATE_SECRET` esce. Ogni lavoro prenota una stima
+prudente prima di partire (intervista 0,05 $, assaggio 1,5 $, libro 2 $ a capitolo
+fra 10 e 40 $, copia stampata vera 30 $); oltre il tetto la porta risponde 429.
+Un libro pagato che trova il tetto pieno non parte: il sito segna l'ordine
+`da_riprovare` e va rilanciato a mano. Il registro è sul volume, in `_spesa/AAAA-MM-GG/`.
+Per cambiarlo: `GUIDE_TETTO_GIORNO_USD` in `anthropic-secret` (0 lo spegne), poi deploy.
 ✅ **Verifica**: `curl .../health` deve rispondere `{"porta":"attiva"}`. Se dice
 `DISATTIVATA`, `GATE_SECRET` non è arrivato e gli endpoint costosi sono aperti.
 

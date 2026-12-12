@@ -1067,7 +1067,7 @@ def web():
         if not _gate:
             return
         ricevuto = (request.headers.get("X-Gate-Secret") or "").strip()
-        if ricevuto != _gate:
+        if not _hmac.compare_digest(ricevuto.encode(), _gate.encode()):
             # Solo le lunghezze: aiutano a capire (0 = header assente) senza
             # esporre il segreto nei log.
             print(
@@ -1076,6 +1076,43 @@ def web():
                 file=sys.stderr,
             )
             raise HTTPException(status_code=403, detail="Accesso non consentito.")
+
+    if _gate and len(_gate) < 32:
+        # Un segreto corto o scelto a mano si indovina offline: ogni link firmato
+        # (HMAC con questa chiave) permette di provare candidati senza bussare.
+        print(
+            f"ATTENZIONE: GATE_SECRET di soli {len(_gate)} caratteri. "
+            "Generarne uno con `openssl rand -hex 32` e metterlo su Modal e su Lovable.",
+            file=sys.stderr,
+        )
+
+    def _prenota(tipo: str, usd: float | None = None, rif: str = "") -> None:
+        """Prenota la spesa sul tetto del giorno, o risponde 429 (vedi src/spesa.py).
+
+        Va chiamata DOPO la porta e PRIMA di spendere. Il registro sta sul
+        volume: si ricarica per vedere le voci degli altri container e si
+        pubblica subito, così la voce conta anche per loro.
+        """
+        from pathlib import Path
+
+        from src import spesa
+
+        try:
+            output_volume.reload()
+        except Exception as exc:  # file aperti da un'altra richiesta: si conta con quel che si vede
+            print(f"tetto del giorno: ricarica del volume non riuscita ({exc})", file=sys.stderr)
+        if usd is None:
+            usd = spesa.STIME[tipo]
+        try:
+            voce = spesa.prenota(Path(OUTPUT_ROOT) / "_spesa", tipo, usd, rif)
+        except spesa.TettoSuperato as exc:
+            print(f"{tipo} {rif}: rifiutato, {exc}", file=sys.stderr)
+            raise HTTPException(
+                status_code=429,
+                detail="Tetto di spesa del giorno raggiunto: il lavoro non è partito.",
+            )
+        if voce is not None:
+            output_volume.commit()
 
     # Niente /docs, /redoc e /openapi.json: non hanno segreti, ma descrivono a
     # chiunque tutta la superficie del motore. Il sito non li usa.
@@ -1231,6 +1268,7 @@ def web():
         avvisi = avvisi if isinstance(avvisi, list) else None
         impronta = payload.get("impronta")
         impronta = impronta.strip() if isinstance(impronta, str) else None
+        _prenota("intervista")
         from src.intervista import passo_intervista
 
         return passo_intervista(brief, messaggi, modo, avvisi, impronta)
@@ -1300,6 +1338,7 @@ def web():
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Scheda non valida: {exc}")
         gia_chiesto = payload.get("gia_chiesto")
+        _prenota("coerenza")
         esito = verifica_coerenza(
             brief, gia_chiesto=gia_chiesto if isinstance(gia_chiesto, list) else None
         )
@@ -1342,6 +1381,7 @@ def web():
         # costosa è irraggiungibile per costruzione, e non dipende dal fatto che
         # il codice del sito ricordi di chiedere l'assaggio. Tetto e sforzo:
         # None, cioè quelli del secret.
+        _prenota("assaggio", rif=job_id)
         genera_guida.spawn(brief, job_id, None, True, None)
         return {"job_id": job_id}
 
@@ -1417,6 +1457,13 @@ def web():
             brief_aggiornato = True
             print(f"Job {job_id}: scheda corretta dal viaggiatore, adottata.")
 
+        # Prenota PRIMA di toccare il lavoro: se il tetto del giorno è pieno il
+        # libro non parte, il sito riceve 429 e segna l'ordine «da_riprovare».
+        from src.spesa import stima_libro
+
+        indice = _leggi_json(os.path.join(d, "outline.json"))
+        _prenota("libro", stima_libro(len(indice) if isinstance(indice, list) else None), rif=job_id)
+
         # Segna che il completamento è stato autorizzato: da qui la fase torna
         # 'in_corso' anche se l'anteprima è già sul disco.
         with open(os.path.join(d, "completamento.json"), "w", encoding="utf-8") as f:
@@ -1448,6 +1495,7 @@ def web():
             raise HTTPException(status_code=409, detail="Il libro non è ancora finito.")
         rifai = bool(isinstance(payload, dict) and payload.get("rifai"))
         solo = payload.get("solo") if isinstance(payload, dict) else None
+        _prenota("mappe", rif=job_id)
         chiamata = genera_mappe.spawn(job_id, rifai, solo if isinstance(solo, list) else None)
         return {"ok": True, "chiamata": chiamata.object_id}
 
@@ -1723,6 +1771,8 @@ def web():
         gia = leggi_ordine(job_id) or {}
         if gia.get("ordine_id") == richiesta["ordine_id"]:
             return {"ok": True, "gia_ordinato": True}
+        if richiesta["ambiente"] == "produzione":  # la prova su sandbox non costa niente
+            _prenota("stampa", rif=job_id)
         base = str(request.base_url)
         if base.startswith("http://"):
             base = "https://" + base[len("http://"):]  # dietro il proxy di Modal arriva http
@@ -1737,6 +1787,7 @@ def web():
         output_volume.reload()
         if not os.path.exists(os.path.join(_job_dir(job_id), "guida.md")):
             raise HTTPException(status_code=409, detail="Il libro non è ancora finito.")
+        _prenota("pdf", rif=job_id)
         chiamata = anteprima_stampa.spawn(job_id)
         return {"ok": True, "chiamata": chiamata.object_id}
 

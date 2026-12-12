@@ -67,4 +67,5 @@ l'header `X-Gate-Secret`:
 
 Nota costi: il credito Modal copre solo il calcolo del container; il costo delle
 generazioni è sulla chiave Anthropic, separato (tetto di 40 $ a libro,
-`GUIDE_MAX_COSTO_USD`).
+`GUIDE_MAX_COSTO_USD`, e di 100 $ al giorno per tutto il motore,
+`GUIDE_TETTO_GIORNO_USD`: oltre, le porte che spendono rispondono 429).
