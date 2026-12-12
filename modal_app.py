@@ -1014,7 +1014,11 @@ def _firma_file(job_id: str, nome: str, scade: int) -> str:
     import hmac
     import os
 
-    chiave = (os.environ.get("LULU_CLIENT_SECRET") or "").encode()
+    # Senza chiave si fallisce: una firma con la chiave vuota la saprebbe
+    # rifare chiunque, e i PDF di stampa sarebbero aperti a tutti.
+    chiave = (os.environ.get("LULU_CLIENT_SECRET") or "").strip().encode()
+    if not chiave:
+        raise RuntimeError("LULU_CLIENT_SECRET mancante: niente firme per i file di stampa.")
     return hmac.new(chiave, f"stampa-file|{job_id}|{nome}|{scade}".encode(), hashlib.sha256).hexdigest()
 
 
@@ -1073,7 +1077,9 @@ def web():
             )
             raise HTTPException(status_code=403, detail="Accesso non consentito.")
 
-    api = FastAPI(title="TravelGuide Engine")
+    # Niente /docs, /redoc e /openapi.json: non hanno segreti, ma descrivono a
+    # chiunque tutta la superficie del motore. Il sito non li usa.
+    api = FastAPI(title="TravelGuide Engine", docs_url=None, redoc_url=None, openapi_url=None)
 
     # Le letture di un lavoro (stato, libro.pdf, libro.json, i .md, lo stato
     # della stampa) contengono il libro pagato e i dati del viaggio. Le apre
@@ -1114,6 +1120,12 @@ def web():
 
     @api.middleware("http")
     async def _porta_letture(request: Request, call_next):
+        # Un percorso sotto /jobs/ con un ID fuori dal formato non arriva alle
+        # rotte, con qualunque metodo: il filtro della porta e le rotte devono
+        # vedere gli stessi ID, se no un ID scritto a mano (un punto, %00, ..)
+        # scavalca la porta o fa rispondere 500.
+        if request.url.path.startswith("/jobs/") and not _LETTURA_RE.match(request.url.path):
+            return JSONResponse({"detail": "Lavoro non trovato."}, status_code=404)
         trovato = _LETTURA_RE.match(request.url.path) if request.method in ("GET", "HEAD") else None
         if trovato and not _lettura_consentita(request, trovato.group(1)):
             if _letture_chiuse:
@@ -1134,6 +1146,10 @@ def web():
     )
 
     def _job_dir(job_id: str) -> str:
+        # Seconda serratura sugli ID: ogni gestore che apre la cartella di un
+        # lavoro passa da qui, quindi nessuno legge fuori da OUTPUT_ROOT.
+        if not _re.fullmatch(r"[A-Za-z0-9_-]{1,80}", job_id or ""):
+            raise HTTPException(status_code=404, detail="Lavoro non trovato.")
         return os.path.join(OUTPUT_ROOT, job_id)
 
     def _leggi_json(path: str):
@@ -1770,7 +1786,12 @@ def web():
         _job_valido(job_id)
         if nome not in FILE_DI_STAMPA or scade < time.time():
             raise HTTPException(status_code=404, detail="File non trovato.")
-        if not hmac.compare_digest(_firma_file(job_id, nome, scade), firma or ""):
+        try:
+            attesa = _firma_file(job_id, nome, scade)
+        except RuntimeError as exc:
+            print(f"stampa-file: {exc}", file=sys.stderr)
+            raise HTTPException(status_code=404, detail="File non trovato.")
+        if not hmac.compare_digest(attesa, firma or ""):
             raise HTTPException(status_code=404, detail="File non trovato.")
         output_volume.reload()
         path = os.path.join(_job_dir(job_id), "stampa", nome)

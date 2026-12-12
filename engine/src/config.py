@@ -196,6 +196,11 @@ def fixer_attivo() -> bool:
 # False: ci si ferma al primo capitolo (la sola introduzione), molto più
 # economico ma meno convincente.
 ANTEPRIMA_FINO_A_TAPPA = False
+# Tetto contato dal server, indipendente da quello che decide il modello:
+# l'assaggio non scrive mai più di questi capitoli. Senza tetto, con
+# ANTEPRIMA_FINO_A_TAPPA acceso, un indice con la prima "tappa" in fondo
+# farebbe scrivere all'assaggio quasi tutto il libro, gratis.
+ANTEPRIMA_MAX_CAPITOLI = 3
 # Tetti di ricerca, tarati sul mandato ristretto: si verificano i luoghi, i
 # collegamenti, i fatti storici e le date fisse — non prezzi, tariffe e orari.
 # Ogni ricerca è un'andata e ritorno che rimanda al modello tutta la

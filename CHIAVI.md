@@ -127,6 +127,10 @@ stampa (`anteprima_stampa`, `ordina_stampa`, `collega_lulu`) e dalla porta web. 
 
 - L'ambiente lo sceglie l'ordine, non un interruttore: un pagamento di prova va
   in sandbox, uno vero in produzione. `LULU_AMBIENTE` non si legge più.
+- `LULU_CLIENT_SECRET` serve anche quando si stampa solo in produzione: firma i
+  link ai PDF di stampa (`/stampa-file/…`) che Lulu scarica. Se manca, il motore
+  non firma niente e quei link rispondono 404 (dal 12 dicembre 2026; prima
+  firmava con la chiave vuota).
 - **Dopo aver creato o cambiato le chiavi** di un ambiente, da Cloud Shell:
   `modal run modal_app.py::collega_lulu --ambiente sandbox` (o `produzione`).
   Prova le chiavi e iscrive il webhook degli ordini su

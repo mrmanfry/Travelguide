@@ -366,3 +366,37 @@ def test_un_assaggio_non_avvisa_mai_completa(motore, monkeypatch):
     assert avvisi[-1] == "anteprima"
     raw(brief_dict(JOB), JOB, None, False, None)
     assert avvisi[-1] == "completa"
+
+
+@pytest.mark.parametrize("letture_chiuse", [False, True])
+def test_id_fuori_formato_non_scavalcano_la_porta(motore, uscita, letture_chiuse):
+    # Il filtro della porta e le rotte vedono gli stessi ID: un ID scritto a
+    # mano con un punto non diventa una lettura senza porta, e %00 non fa 500.
+    c, *_ = motore(letture_chiuse=letture_chiuse)
+    fuori = uscita / "a.b"
+    fuori.mkdir()
+    (fuori / "guida.md").write_text("# Segreto\n", encoding="utf-8")
+    for percorso in ("/jobs/a.b/guida.md", "/jobs/a.b", "/jobs/abc%00def", "/jobs/abc%00def/libro.json",
+                     "/jobs/%2E%2E/guida.md"):
+        assert c.get(percorso).status_code == 404, percorso
+        assert c.get(percorso, headers=PORTA).status_code == 404, percorso
+    assert c.post("/jobs/abc%00def/completa", json={}, headers=PORTA).status_code == 404
+
+
+def test_firma_dei_file_di_stampa_senza_chiave(motore, monkeypatch):
+    c, m, _d, _ = motore()
+    monkeypatch.delenv("LULU_CLIENT_SECRET", raising=False)
+    with pytest.raises(RuntimeError):
+        m._firma_file(JOB, "interno.pdf", int(time.time()) + 60)
+    # Una firma fatta con la chiave vuota non apre niente.
+    import hashlib as _h
+    import hmac as _hm
+    scade = int(time.time()) + 60
+    vuota = _hm.new(b"", f"stampa-file|{JOB}|interno.pdf|{scade}".encode(), _h.sha256).hexdigest()
+    assert c.get(f"/stampa-file/{JOB}/interno.pdf?scade={scade}&firma={vuota}").status_code == 404
+
+
+@pytest.mark.parametrize("percorso", ["/docs", "/redoc", "/openapi.json"])
+def test_niente_documentazione_pubblica_dell_api(motore, percorso):
+    c, *_ = motore()
+    assert c.get(percorso).status_code == 404
