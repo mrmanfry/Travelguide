@@ -75,6 +75,7 @@ def brief_dict(brief_id: str = "prova-lisbona", **cambi) -> dict:
     dati = json.loads((ENGINE / "fixtures" / "lisbona.json").read_text(encoding="utf-8"))["brief"]
     dati["brief_id"] = brief_id
     dati["viaggiatori"]["nomi"] = ["Anna", "Marco"]
+    dati.setdefault("mezzo", "aereo_e_locale")  # una scheda completa: si può scrivere
     dati.update(cambi)
     return dati
 

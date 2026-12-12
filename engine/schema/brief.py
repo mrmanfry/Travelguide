@@ -191,6 +191,7 @@ class Brief(BaseModel):
         "moto",
         "treno",
         "aereo_e_locale",
+        "aereo_e_auto",
         "camper",
         "misto",
     ] = "misto"
@@ -238,3 +239,71 @@ class ChapterAssignment(BaseModel):
     confine_tematico: Optional[str] = None
     outline_guida: list[str] = Field(default_factory=list)
     riassunti_precedenti: list[str] = Field(default_factory=list)
+
+
+def _notti(n: int) -> str:
+    return "una notte" if n == 1 else f"{n} notti"
+
+
+def problemi_scheda(dati: dict) -> list[dict]:
+    """Cosa manca o non torna nella scheda prima di scrivere: [{campo, messaggio}].
+
+    Le stesse regole per ogni strada con cui si arriva al riepilogo (modulo,
+    conversazione, documento caricato): il sito le mostra lì, con i campi per
+    correggere, e /generate le fa rispettare. Prima decideva solo un giudizio
+    dell'AI che non bloccava mai, e il 12 dicembre 2026 un PDF senza date e
+    senza nomi è arrivato al motore. Regole decise quel giorno:
+
+    - date: inizio e fine con l'anno, oppure «Non lo sappiamo ancora»;
+    - nomi: uno per ogni adulto (i bambini sono facoltativi);
+    - tappe: almeno una, e con le date note le notti devono tornare;
+    - spostamenti: il mezzo va detto; se è «misto», una riga su come ci si muove.
+
+    `dati` è la scheda come arriva dal sito, prima della validazione: serve a
+    distinguere un mezzo scelto da uno mai indicato (che Pydantic fa «misto»).
+    Una scheda che non si valida solleva l'errore di Pydantic.
+    """
+    scheda = Brief.model_validate({**dati, "brief_id": str(dati.get("brief_id") or "controllo")})
+    problemi: list[dict] = []
+
+    problema = problema_date(scheda.date)
+    if problema:
+        problemi.append({"campo": "date", "messaggio": problema})
+
+    adulti = scheda.viaggiatori.adulti
+    nomi = [n for n in scheda.viaggiatori.nomi if n and n.strip()]
+    if adulti < 1:
+        problemi.append({"campo": "viaggiatori", "messaggio": "Quanti adulti siete?"})
+    elif not nomi:
+        problemi.append({"campo": "nomi", "messaggio": (
+            "Mancano i nomi di chi viaggia: il libro vi chiama per nome, "
+            "ne serve uno per ogni adulto.")})
+    elif len(nomi) < adulti:
+        manca = adulti - len(nomi)
+        problemi.append({"campo": "nomi", "messaggio": (
+            f"Siete {adulti} adulti ma abbiamo {len(nomi)} "
+            f"{'nome' if len(nomi) == 1 else 'nomi'}: "
+            f"{'manca un nome' if manca == 1 else f'mancano {manca} nomi'} "
+            "(oppure correggete quanti siete).")})
+
+    tappe = [t for t in scheda.tappe if t.luogo and t.luogo.strip()]
+    if not tappe:
+        problemi.append({"campo": "tappe", "messaggio": "Manca almeno una tappa: dove andate?"})
+    elif scheda.date.inizio and scheda.date.fine and not problema:
+        notti_date = (scheda.date.fine - scheda.date.inizio).days
+        notti_tappe = sum(max(t.notti, 0) for t in tappe)
+        if notti_tappe != notti_date:
+            problemi.append({"campo": "tappe", "messaggio": (
+                f"Le date fanno {_notti(notti_date)}, le tappe {_notti(notti_tappe)}: "
+                "correggete le notti delle tappe o le date.")})
+
+    if not str(dati.get("mezzo") or "").strip():
+        problemi.append({"campo": "mezzo", "messaggio": (
+            "Come vi spostate? Diteci il mezzo: auto, treno, aereo e auto a "
+            "noleggio, aereo e mezzi locali…")})
+    elif scheda.mezzo == "misto" and not (scheda.note_mezzo or "").strip():
+        problemi.append({"campo": "mezzo", "messaggio": (
+            "Avete indicato mezzi diversi: scrivete in una riga come vi spostate "
+            "(per esempio: aereo fino a Lisbona, poi treno per Porto).")})
+
+    return problemi

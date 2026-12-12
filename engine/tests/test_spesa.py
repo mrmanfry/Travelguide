@@ -153,3 +153,17 @@ def test_generate_senza_date_si_ferma_prima_di_spendere(porta):
     flessibili = {**brief_dict("y"), "date": {"inizio": "", "fine": "", "flessibili": True}}
     assert c.post("/generate", json=flessibili, headers=PORTA).status_code == 200
     assert len(partiti) == 1
+
+
+def test_controlla_scheda_dice_cosa_manca_senza_spendere(porta):
+    c, registro, partiti = porta
+    vuota = {**brief_dict("x"), "viaggiatori": {"adulti": 2, "nomi": []}, "mezzo": ""}
+    assert c.post("/scheda/controlla", json={"brief": vuota}).status_code == 403
+    r = c.post("/scheda/controlla", json={"brief": vuota}, headers=PORTA)
+    assert r.status_code == 200
+    assert [p["campo"] for p in r.json()["problemi"]] == ["nomi", "mezzo"]
+    assert c.post("/scheda/controlla", json={"brief": brief_dict("x")}, headers=PORTA).json() == {"problemi": []}
+    # /generate applica le stesse regole, prima di prenotare spesa.
+    r = c.post("/generate", json=vuota, headers=PORTA)
+    assert r.status_code == 400 and r.json()["detail"].startswith("Scheda incompleta: Mancano i nomi")
+    assert partiti == [] and spesa.spesa_del_giorno(registro) == 0

@@ -1302,6 +1302,31 @@ def web():
             "nota": "L'esito e' nei log di Modal: cerca 'avviso al sito'.",
         }
 
+    @api.post("/scheda/controlla")
+    def controlla_scheda(payload: dict, request: Request):
+        """Cosa manca o non torna nella scheda, con regole fisse e senza AI.
+
+        body: {"brief": {...}} → {"problemi": [{campo, messaggio}]}
+
+        `campo` è uno fra date, nomi, viaggiatori, tappe, mezzo: dice al sito
+        quale controllo mostrare per correggere. Lista vuota: si può scrivere.
+        Sono le stesse regole che /generate fa rispettare, per ogni strada con
+        cui si arriva al riepilogo. Non costa niente e non prenota spesa: si
+        può chiamare a ogni modifica della scheda.
+        """
+        _controlla_porta(request)
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Payload non valido.")
+        dato = payload.get("brief") or {}
+        if not isinstance(dato, dict) or not dato:
+            raise HTTPException(status_code=400, detail="Brief mancante o non valido.")
+        from schema.brief import problemi_scheda
+
+        try:
+            return {"problemi": problemi_scheda(dato)}
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Scheda non valida: {exc}")
+
     @api.post("/coerenza")
     def coerenza(payload: dict, request: Request):
         """Controlla una scheda PRIMA di scrivere, e ritorna i punti che non tornano.
@@ -1375,18 +1400,18 @@ def web():
         # La scheda si controlla qui, non nel container: se è rotta il sito lo
         # deve sapere subito, con il perché, e non scoprirlo da un job morto.
         try:
-            from schema.brief import Brief, problema_date
+            from schema.brief import problemi_scheda
 
-            scheda = Brief.model_validate({**brief, "brief_id": job_id})
+            problemi = problemi_scheda({**brief, "brief_id": job_id})
         except Exception as exc:
             print(f"/generate: scheda non valida: {exc}", file=sys.stderr)
             raise HTTPException(status_code=400, detail=f"Scheda non valida: {exc}")
-        # Senza date (e senza «Non lo sappiamo ancora») l'assaggio non parte:
-        # il sito lo blocca già nel riepilogo, questa è la seconda difesa.
-        problema = problema_date(scheda.date)
-        if problema:
-            print(f"/generate: {problema}", file=sys.stderr)
-            raise HTTPException(status_code=400, detail=problema)
+        # Le stesse regole del riepilogo (/scheda/controlla): il sito blocca già
+        # lì, questa è la seconda difesa, prima di spendere.
+        if problemi:
+            testo = "Scheda incompleta: " + " ".join(p["messaggio"] for p in problemi)
+            print(f"/generate: {testo}", file=sys.stderr)
+            raise HTTPException(status_code=400, detail=testo)
         # Da questa porta esce SOLO l'assaggio, qualunque cosa venga chiesta.
         # Il libro intero (~17 $) si scrive unicamente da /completa, che richiede
         # il segreto ed è chiamato solo dal webhook del pagamento. Così la via

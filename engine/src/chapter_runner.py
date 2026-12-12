@@ -122,6 +122,17 @@ def _note_del_calendario(brief: Brief) -> dict[int, list[str]]:
 
 MEZZO_HEADER = "# MEZZO DI TRASPORTO (vincolo strutturale, non un dettaglio)"
 
+# Come il mezzo si legge nel contesto: in parole, non con il codice del campo.
+ETICHETTE_MEZZO = {
+    "auto": "auto",
+    "moto": "moto",
+    "treno": "treno",
+    "aereo_e_locale": "aereo, poi mezzi locali",
+    "aereo_e_auto": "aereo, poi auto a noleggio",
+    "camper": "camper",
+    "misto": "mezzi diversi (vedi le note)",
+}
+
 
 def build_mezzo_block(brief: Brief) -> str:
     """Blocco sul mezzo di trasporto, da mettere nel contesto in cache.
@@ -130,7 +141,7 @@ def build_mezzo_block(brief: Brief) -> str:
     traghetti, tipo di strada): va nel prefisso cached accanto al calendario, non
     lasciato implicito nel brief.
     """
-    righe = [MEZZO_HEADER, f"Mezzo: {brief.mezzo}"]
+    righe = [MEZZO_HEADER, f"Mezzo: {ETICHETTE_MEZZO.get(brief.mezzo, brief.mezzo)}"]
     if brief.note_mezzo:
         righe.append(f"Note: {brief.note_mezzo}")
     return "\n".join(righe)

@@ -93,3 +93,36 @@ def test_problema_date():
     # Date complete: va bene; fine prima dell'inizio: no.
     assert problema_date(DateViaggio.model_validate({"inizio": "2027-01-02", "fine": "2027-01-06"})) is None
     assert "prima" in problema_date(DateViaggio.model_validate({"inizio": "2027-01-06", "fine": "2027-01-02"}))
+
+
+def test_problemi_scheda_stesse_regole_per_ogni_strada():
+
+    from schema.brief import problemi_scheda
+
+    def campi(**cambi):
+        return [p["campo"] for p in problemi_scheda(brief_dict("x", **cambi))]
+
+    # La scheda completa si può scrivere.
+    assert campi() == []
+    # Il PDF di Vienna: senza date, senza nomi, senza mezzo.
+    vienna = problemi_scheda({
+        **brief_dict("x"), "date": {"inizio": "", "fine": "", "flessibili": False},
+        "viaggiatori": {"adulti": 2, "nomi": []}, "mezzo": "",
+    })
+    assert [p["campo"] for p in vienna] == ["date", "nomi", "mezzo"]
+    # Un nome per ogni adulto; i bambini non contano.
+    msg = problemi_scheda(brief_dict("x", viaggiatori={"adulti": 2, "nomi": ["Anna"], "bambini_eta": [6]}))
+    assert msg[0]["campo"] == "nomi" and "manca un nome" in msg[0]["messaggio"]
+    assert campi(viaggiatori={"adulti": 1, "nomi": ["Anna"], "bambini_eta": [6]}) == []
+    # Le notti delle tappe devono tornare con le date (18 → 21 settembre: 3 notti).
+    msg = problemi_scheda(brief_dict("x", tappe=[{"ordine": 1, "luogo": "Lisbona", "notti": 4}]))
+    assert msg == [{"campo": "tappe", "messaggio":
+                    "Le date fanno 3 notti, le tappe 4 notti: correggete le notti delle tappe o le date."}]
+    assert campi(tappe=[]) == ["tappe"]
+    # Con «Non lo sappiamo ancora» non si contano le notti.
+    assert campi(date={"inizio": "", "fine": "", "flessibili": True},
+                 tappe=[{"ordine": 1, "luogo": "Lisbona", "notti": 9}]) == []
+    # Mezzo: va detto; «misto» chiede una riga su come ci si muove.
+    assert campi(mezzo="misto") == ["mezzo"]
+    assert campi(mezzo="misto", note_mezzo="Aereo fino a Lisbona, poi treno") == []
+    assert campi(mezzo="aereo_e_auto") == []
