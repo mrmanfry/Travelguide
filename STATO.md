@@ -54,6 +54,8 @@ Le letture sotto `/jobs/{id}`, a qualunque profondità, sono chiuse da
 `GATE_LETTURE=1`; l'anteprima di stampa chiede il segreto sempre. Fanno
 eccezione `/health`, i file di stampa per Lulu (`/stampa-file/…`, solo con link
 firmato e non scaduto) e `POST /lulu/webhook` (solo con la firma HMAC di Lulu).
+Un ID di lavoro fuori formato (`[A-Za-z0-9_-]`, fino a 80 caratteri) riceve 404
+prima di arrivare alle rotte. `/docs`, `/redoc` e `/openapi.json` sono spenti.
 
 ## Cosa funziona (provato con libri veri)
 - **Il percorso intero:** intervista → assaggio → paywall → Stripe → libro
@@ -81,7 +83,11 @@ firmato e non scaduto) e `POST /lulu/webhook` (solo con la firma HMAC di Lulu).
   della consegna.
 - **Assaggio = sola introduzione** (`ANTEPRIMA_FINO_A_TAPPA=False`, circa
   0,5 $). Fino al primo capitolo-tappa costerebbe circa 4 $: da valutare quando
-  gli incassi lo reggono.
+  gli incassi lo reggono. La fermata la conta il server, per posizione
+  nell'indice, con un tetto di `ANTEPRIMA_MAX_CAPITOLI=3`: non dipende dal tipo
+  di capitolo che decide il modello. Un assaggio non scrive mai `guida.md` né il
+  PDF, e il motore serve il libro intero di un lavoro nato come assaggio solo
+  dopo il pagamento (`completamento.json`).
 - **Tetti del motore:** 40 $ per libro (`GUIDE_MAX_COSTO_USD`) e 6 ore per libro
   (timeout di `genera_guida`). Il limite di 6 ore resta così.
 - **Limiti anti-abuso nel sito, non nel motore:** 10 €/giorno in tutto, 40 turni

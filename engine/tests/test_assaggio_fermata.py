@@ -86,3 +86,28 @@ def test_un_assaggio_non_arriva_mai_al_libro_intero(run_finto, uscita, brief, mo
     d = uscita / brief.brief_id
     assert (d / "anteprima.md").exists()
     assert not (d / "guida.md").exists()
+
+
+def test_la_prima_tappa_in_fondo_non_allunga_l_assaggio(monkeypatch):
+    # Il tipo dei capitoli lo decide il modello: il tetto lo conta il server.
+    monkeypatch.setattr(config, "ANTEPRIMA_FINO_A_TAPPA", True)
+    monkeypatch.setattr(config, "ANTEPRIMA_MAX_CAPITOLI", 3)
+    indice = _indice("introduzione", "contesto", "collegamento", "collegamento", "collegamento", "tappa")
+    assert gr.capitolo_di_fermata(indice) == 3
+
+
+def test_tetto_anche_su_indici_corti(monkeypatch):
+    monkeypatch.setattr(config, "ANTEPRIMA_FINO_A_TAPPA", True)
+    monkeypatch.setattr(config, "ANTEPRIMA_MAX_CAPITOLI", 3)
+    assert gr.capitolo_di_fermata(_indice("introduzione", "tappa")) == 2
+    assert gr.capitolo_di_fermata(_indice("introduzione")) == 1
+
+
+def test_assaggio_con_la_prima_tappa_in_fondo(run_finto, uscita, brief, monkeypatch):
+    monkeypatch.setattr(config, "ANTEPRIMA_FINO_A_TAPPA", True)
+    monkeypatch.setattr(config, "ANTEPRIMA_MAX_CAPITOLI", 3)
+    monkeypatch.setattr(gr, "carica_o_genera_outline", lambda b: (
+        _indice("introduzione", "contesto", "collegamento", "collegamento", "collegamento", "tappa"), True, 0.0))
+    assert gr.orchestrazione(brief, anteprima=True) == 2
+    assert run_finto == [1, 2, 3]
+    assert not (uscita / brief.brief_id / "guida.md").exists()

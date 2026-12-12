@@ -405,19 +405,21 @@ def scrivi_da_rivedere(
 def capitolo_di_fermata(assignments: list[ChapterAssignment]) -> int | None:
     """Il numero del capitolo dopo il quale l'assaggio si ferma.
 
-    Con `ANTEPRIMA_FINO_A_TAPPA` è il primo capitolo di tappa, altrimenti il
-    primo capitolo. Se l'indice non ha capitoli di tappa (per esempio un viaggio
-    di sole tappe da una notte, che l'outline mette nei collegamenti) si ripiega
-    sul primo capitolo: senza ripiego la fermata non scatterebbe mai e
-    l'assaggio diventerebbe il libro intero, gratis. None se l'indice è vuoto.
+    Si conta sul server, per posizione nell'indice: il primo capitolo, oppure
+    (con `ANTEPRIMA_FINO_A_TAPPA`) il primo capitolo di tappa, ma mai oltre il
+    capitolo in posizione `ANTEPRIMA_MAX_CAPITOLI`. Il tipo dei capitoli lo
+    decide il modello: senza tetto, una prima "tappa" in fondo all'indice (o
+    nessuna, come in un viaggio di sole tappe da una notte) farebbe scrivere
+    all'assaggio il libro intero, gratis. None se l'indice è vuoto.
     """
     if not assignments:
         return None
+    ultimo = max(1, int(config.ANTEPRIMA_MAX_CAPITOLI)) - 1
+    posizione = 0
     if config.ANTEPRIMA_FINO_A_TAPPA:
-        tappe = [a.numero for a in assignments if a.tipo == "tappa"]
-        if tappe:
-            return min(tappe)
-    return min(a.numero for a in assignments)
+        tappe = [i for i, a in enumerate(assignments) if a.tipo == "tappa"]
+        posizione = tappe[0] if tappe else 0
+    return assignments[min(posizione, ultimo, len(assignments) - 1)].numero
 
 
 def orchestrazione(brief: Brief, on_progress=None, anteprima: bool = False) -> int:
