@@ -59,3 +59,21 @@ def test_senza_i_campi_nuovi_il_calendario_non_cambia():
     for parola in ("arrivo", "partenza", "sosta", "Si parte"):
         assert parola not in testo
     assert json.loads(json.dumps(brief_dict("vecchia")))   # la scheda di prova resta valida
+
+
+def test_date_vuote_e_mezzo_non_scelto_non_fermano_la_scheda():
+    # Il 12 dicembre 2026 il sito ha mandato date "" dopo la lettura di un
+    # documento: il motore rifiutava la scheda e l'assaggio non partiva.
+    from schema.brief import Brief
+
+    b = Brief.model_validate({
+        "brief_id": "x",
+        "date": {"inizio": "", "fine": " ", "flessibili": False},
+        "mezzo": "",
+        "tappe": [{"ordine": 1, "luogo": "Vienna", "notti": 4}],
+    })
+    assert b.date.inizio is None and b.date.fine is None
+    assert b.mezzo == "misto"
+    assert b.giorni == 5
+    b = Brief.model_validate({"brief_id": "x", "date": {"inizio": "2027-01-02", "fine": "6 gennaio"}})
+    assert str(b.date.inizio) == "2027-01-02" and b.date.fine is None
