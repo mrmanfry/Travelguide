@@ -1111,8 +1111,14 @@ def web():
                 status_code=429,
                 detail="Tetto di spesa del giorno raggiunto: il lavoro non è partito.",
             )
+        except OSError as exc:  # il registro è un freno, non deve rompere le porte
+            print(f"tetto del giorno: registro non scrivibile ({exc})", file=sys.stderr)
+            return
         if voce is not None:
-            output_volume.commit()
+            try:
+                output_volume.commit()
+            except Exception as exc:  # la voce resta nel container: conterà al prossimo commit
+                print(f"tetto del giorno: pubblicazione della voce non riuscita ({exc})", file=sys.stderr)
 
     # Niente /docs, /redoc e /openapi.json: non hanno segreti, ma descrivono a
     # chiunque tutta la superficie del motore. Il sito non li usa.
