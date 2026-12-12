@@ -1375,12 +1375,18 @@ def web():
         # La scheda si controlla qui, non nel container: se è rotta il sito lo
         # deve sapere subito, con il perché, e non scoprirlo da un job morto.
         try:
-            from schema.brief import Brief
+            from schema.brief import Brief, problema_date
 
-            Brief.model_validate({**brief, "brief_id": job_id})
+            scheda = Brief.model_validate({**brief, "brief_id": job_id})
         except Exception as exc:
             print(f"/generate: scheda non valida: {exc}", file=sys.stderr)
             raise HTTPException(status_code=400, detail=f"Scheda non valida: {exc}")
+        # Senza date (e senza «Non lo sappiamo ancora») l'assaggio non parte:
+        # il sito lo blocca già nel riepilogo, questa è la seconda difesa.
+        problema = problema_date(scheda.date)
+        if problema:
+            print(f"/generate: {problema}", file=sys.stderr)
+            raise HTTPException(status_code=400, detail=problema)
         # Da questa porta esce SOLO l'assaggio, qualunque cosa venga chiesta.
         # Il libro intero (~17 $) si scrive unicamente da /completa, che richiede
         # il segreto ed è chiamato solo dal webhook del pagamento. Così la via

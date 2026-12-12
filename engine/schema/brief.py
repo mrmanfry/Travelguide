@@ -58,9 +58,9 @@ class DateViaggio(BaseModel):
     @classmethod
     def _data(cls, v):
         # Il sito manda "" quando una data non c'è (succede dopo la lettura di un
-        # documento). Come per gli orari: una data vuota o illeggibile si lascia
-        # cadere, non ferma l'assaggio. Il 12 dicembre 2026 due assaggi sono
-        # stati rifiutati così, e il sito diceva «la redazione è occupata».
+        # documento). Una data vuota o illeggibile (anche senza anno, «6 gennaio»)
+        # vale come assente: Pydantic non deve rompersi con un errore tecnico.
+        # Se l'assaggio può partire senza date lo decide problema_date, sotto.
         if v is None or isinstance(v, date):
             return v
         testo = str(v).strip()
@@ -70,6 +70,25 @@ class DateViaggio(BaseModel):
             return date.fromisoformat(testo[:10])
         except ValueError:
             return None
+
+
+def problema_date(date_viaggio: DateViaggio) -> Optional[str]:
+    """Perché queste date fermano l'assaggio, o None se vanno bene.
+
+    Servono inizio e fine, con l'anno. L'unica eccezione è chi ha detto «Non lo
+    sappiamo ancora» (date flessibili): il libro esce senza calendario. Il 12
+    dicembre 2026 la lettura di un PDF aveva svuotato le date senza che il
+    cliente lo sapesse: deciso che in quel caso l'assaggio si ferma.
+    """
+    d = date_viaggio
+    if d.inizio and d.fine:
+        if d.fine < d.inizio:
+            return "La data di fine del viaggio viene prima di quella di inizio."
+        return None
+    if d.flessibili:
+        return None
+    return ("Mancano le date del viaggio: servono giorno, mese e anno di inizio "
+            "e di fine (oppure «Non lo sappiamo ancora»).")
 
 
 class Viaggiatori(BaseModel):
