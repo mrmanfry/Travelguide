@@ -244,6 +244,24 @@ def max_costo_guida_usd() -> float:
             pass
     return MAX_COSTO_GUIDA_USD
 
+
+# Tetto di spesa del GIORNO per tutto il motore, contato sul volume (src/spesa.py).
+# È il freno del motore se GATE_SECRET esce: le quote del sito (10 €/giorno,
+# limiti per email, Turnstile) valgono solo per chi passa dal sito. Deciso il
+# 12 dicembre 2026: 100 $, libri pagati inclusi. 0 lo spegne.
+TETTO_GIORNO_USD = 100.0
+
+
+def tetto_giorno_usd() -> float:
+    """Tetto del giorno, con override da GUIDE_TETTO_GIORNO_USD (0 = spento)."""
+    val = os.environ.get("GUIDE_TETTO_GIORNO_USD")
+    if val:
+        try:
+            return float(val)
+        except ValueError:
+            pass
+    return TETTO_GIORNO_USD
+
 # Tabella prezzi in USD per 1 milione di token, per modello (listino pubblico
 # Anthropic). `cache_write` è il costo di scrittura in cache con TTL UN'ORA
 # (2x l'input), che è quello che usiamo: la vita della cache si conta
