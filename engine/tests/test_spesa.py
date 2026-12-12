@@ -139,3 +139,17 @@ def test_senza_segreto_non_si_tocca_il_registro(porta):
     c, registro, _ = porta
     assert c.post(f"/jobs/{JOB}/completa").status_code == 403
     assert spesa.spesa_del_giorno(registro) == 0
+
+
+def test_generate_senza_date_si_ferma_prima_di_spendere(porta):
+    # Il PDF di Vienna aveva svuotato le date: l'assaggio non parte, non si
+    # prenota niente, e il motivo è scritto per il sito.
+    c, registro, partiti = porta
+    senza = {**brief_dict("x"), "date": {"inizio": "", "fine": "", "flessibili": False}}
+    r = c.post("/generate", json=senza, headers=PORTA)
+    assert r.status_code == 400 and "Mancano le date" in r.json()["detail"]
+    assert partiti == [] and spesa.spesa_del_giorno(registro) == 0
+    # «Non lo sappiamo ancora»: parte.
+    flessibili = {**brief_dict("y"), "date": {"inizio": "", "fine": "", "flessibili": True}}
+    assert c.post("/generate", json=flessibili, headers=PORTA).status_code == 200
+    assert len(partiti) == 1

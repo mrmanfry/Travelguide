@@ -61,9 +61,10 @@ def test_senza_i_campi_nuovi_il_calendario_non_cambia():
     assert json.loads(json.dumps(brief_dict("vecchia")))   # la scheda di prova resta valida
 
 
-def test_date_vuote_e_mezzo_non_scelto_non_fermano_la_scheda():
+def test_date_vuote_e_mezzo_non_scelto_si_leggono_senza_errore():
     # Il 12 dicembre 2026 il sito ha mandato date "" dopo la lettura di un
-    # documento: il motore rifiutava la scheda e l'assaggio non partiva.
+    # documento: Pydantic si rompeva con un errore tecnico. Ora si leggono come
+    # assenti, e a fermare l'assaggio è problema_date, con un messaggio chiaro.
     from schema.brief import Brief
 
     b = Brief.model_validate({
@@ -77,3 +78,18 @@ def test_date_vuote_e_mezzo_non_scelto_non_fermano_la_scheda():
     assert b.giorni == 5
     b = Brief.model_validate({"brief_id": "x", "date": {"inizio": "2027-01-02", "fine": "6 gennaio"}})
     assert str(b.date.inizio) == "2027-01-02" and b.date.fine is None
+
+
+def test_problema_date():
+    from schema.brief import DateViaggio, problema_date
+
+    # Date vuote senza «Non lo sappiamo ancora»: l'assaggio si ferma.
+    assert "Mancano le date" in problema_date(DateViaggio.model_validate({"inizio": "", "fine": ""}))
+    # Una sola data, o una data senza anno: si ferma lo stesso.
+    assert problema_date(DateViaggio.model_validate({"inizio": "2027-01-02", "fine": ""}))
+    assert problema_date(DateViaggio.model_validate({"inizio": "2027-01-02", "fine": "6 gennaio"}))
+    # «Non lo sappiamo ancora» (flessibili, senza date): va bene.
+    assert problema_date(DateViaggio.model_validate({"inizio": "", "fine": "", "flessibili": True})) is None
+    # Date complete: va bene; fine prima dell'inizio: no.
+    assert problema_date(DateViaggio.model_validate({"inizio": "2027-01-02", "fine": "2027-01-06"})) is None
+    assert "prima" in problema_date(DateViaggio.model_validate({"inizio": "2027-01-06", "fine": "2027-01-02"}))
